@@ -1,0 +1,4 @@
+# 줄바꿈 통일 (윈도우/맥 섞여도 문제 없게)
+* text=auto eol=lf
+*.ttf binary
+*.png binary

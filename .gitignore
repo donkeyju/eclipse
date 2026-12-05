@@ -1,0 +1,12 @@
+# Godot 4 가 자동으로 만드는 캐시 폴더 (깃허브에 올리지 않음)
+.godot/
+# 내보낸 실행 파일들
+build/
+*.apk
+*.aab
+*.exe
+*.pck
+*.zip
+# 안드로이드 빌드 템플릿
+android/
+export_credentials.cfg
