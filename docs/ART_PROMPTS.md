@@ -73,3 +73,29 @@
 
 몸통 애니메이션은 그대로 두고, 위에 겹칠 장식만 따로 받습니다:
 초승달 어깨 장식 / 흰 리본 / 남보라 겉옷 자락 — 각각 같은 프레임 수, 투명 배경, 장식만 그린 시트.
+
+---
+
+## English version (추천: 8배 확대 격자 방식)
+
+### Common spec (paste at the end of every request)
+```
+[SPEC]
+- Strict 48x48 pixel grid per frame, upscaled exactly 8x with nearest-neighbor
+  (each frame = 384x384, every art pixel is a perfect 8x8 block).
+- No anti-aliasing, no blur, no gradients, no noise. Max 16 colors, 1-pixel dark outline.
+- Transparent background (or solid #FF00FF).
+- Character height 40 art pixels, feet on row 44 (4 px above bottom), horizontally centered.
+- Same size, proportions, face, clothes as the reference in every frame.
+- Isometric 3/4 view. No effects (no slash trails, no glow).
+```
+
+### Per-request line (change only this part)
+```
+Using the attached character exactly: [DIRECTION], [ACTION], frame [N] of [TOTAL]. [POSE NOTE]
+```
+- DIRECTION: facing south (front) / south-west / west / north-west / north (back)
+- examples:
+  - `facing south-west, idle, frame 1 of 4. Standing relaxed, empty fists.`
+  - `facing south-west, idle, frame 2 of 4. Breathing in: body 1 pixel lower.`
+  - `facing south-west, run, frame 1 of 6. Left foot forward, arms swinging.`
