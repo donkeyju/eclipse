@@ -10,11 +10,11 @@ class_name TouchControls
 extends CanvasLayer
 
 const BUTTONS := [
-	{"action": "attack",  "label": "공격", "pos": Vector2(590, 310), "r": 26.0},
-	{"action": "dash",    "label": "대시", "pos": Vector2(534, 332), "r": 18.0},
-	{"action": "skill_1", "label": "Q",    "pos": Vector2(540, 276), "r": 15.0},
-	{"action": "skill_2", "label": "E",    "pos": Vector2(580, 254), "r": 15.0},
-	{"action": "combo",   "label": "R",    "pos": Vector2(618, 262), "r": 15.0},
+	{"action": "attack",  "label": "공격", "pos": Vector2(724, 300), "r": 30.0},
+	{"action": "dash",    "label": "대시", "pos": Vector2(660, 332), "r": 20.0},
+	{"action": "skill_1", "label": "Q",    "pos": Vector2(664, 270), "r": 18.0},
+	{"action": "skill_2", "label": "E",    "pos": Vector2(708, 240), "r": 18.0},
+	{"action": "combo",   "label": "R",    "pos": Vector2(756, 248), "r": 18.0},
 ]
 
 var canvas: Control
@@ -39,7 +39,7 @@ func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event is InputEventScreenTouch:
-		# 터치 위치 (Godot가 이미 게임 화면 640x360 좌표로 바꿔서 줌)
+		# 터치 위치 (Godot가 이미 게임 화면 780x360 좌표로 바꿔서 줌)
 		var pos: Vector2 = event.position
 		if event.pressed:
 			var hit_button := false

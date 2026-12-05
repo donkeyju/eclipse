@@ -25,7 +25,7 @@ const ISO_Y := Vector2(-1, 0.5)
 var iso := Transform2D(ISO_X, ISO_Y, Vector2.ZERO)
 var counter := Transform2D(ISO_X, ISO_Y, Vector2.ZERO).affine_inverse()
 var world: Node2D
-const CAMERA_ZOOM := 1.0
+const CAMERA_ZOOM := 1.5   # v0.6: 휴대폰 가로 화면(780x360)에서 캐릭터가 1.5배 크게 보이게
 const MAX_ROOMS := 7          # 방 6개 + 보스 방
 
 # 방마다 나오는 웨이브 목록. 웨이브 하나 = 등장하는 적 종류 목록
@@ -45,6 +45,11 @@ var room_map: RoomMap
 var entities: Node2D     # 주인공, 적, 탄, 소품을 담는 상자
 var effects: Node2D      # 효과를 담는 상자
 var room := 0
+var dev: DevMode
+var cam_lead := Vector2.ZERO
+var zoom_extra := 0.0
+var slowmo_end_ms := 0
+var slowmo_scale := 1.0
 var stage := 1   # 지금 몇 번째 스테이지인지 (지금은 1스테이지만 있음)
 var wave := 0
 var state := "start"     # hub / start / fight / room_reward / gates / shop / boss_reward / dead / victory
@@ -92,7 +97,7 @@ func _ready() -> void:
 	add_child(hud)
 	add_child(TouchControls.new())
 	GameData.dev_mode = GameData.dev_mode or DevMode.wanted()
-	var dev := DevMode.new()   # 개발자 모드 도구 (켜져 있을 때만 F1로 열림)
+	dev = DevMode.new()   # 개발자 모드 도구 (켜져 있을 때만 열림)
 	dev.main = self
 	add_child(dev)
 
@@ -121,8 +126,33 @@ func open_hub() -> void:
 	hud.hide_rewards()
 	state = "hub"
 	player.reset_stats()
-	_build_room("market")
+	player.hp = player.max_hp
+	_build_room("village")
+	# 마을의 홍살문은 처음부터 열려 있음 → 들어가면 언제나 스테이지 1부터 출발
+	room_map.gates_open = true
+	for gb in room_map.gate_blocks:
+		gb.queue_free()
+	var g := Gate.new()
+	g.setup(self, room_map.cell_center(room_map.gate_cells[0]), {"type": "start"})
+	entities.add_child(g)
 	hud.show_hub()
+	# 처음 온 사람에게는 촌장이 먼저 말을 걺
+	if not "ch_first" in GameData.seen_lines:
+		get_tree().create_timer(0.6).timeout.connect(func(): if state == "hub": talk_to("3"))
+
+
+# 마을: 가장 가까운 사람에게 말 걸기 (가까이 아무도 없으면 false)
+func hub_interact() -> bool:
+	for n in entities.get_children():
+		if n is Npc and n.near_player():
+			talk_to(n.npc_id)
+			return true
+	return false
+
+
+func talk_to(npc_id: String) -> void:
+	Sfx.play("pick", 0.0)
+	hud.show_npc(npc_id, VillageData.next_line(npc_id))
 
 
 # ===== 한 판 시작 =====
@@ -131,6 +161,7 @@ func start_run() -> void:
 	hud.hide_end()
 	hud.hide_hub()
 	player.reset_stats()
+	GameData.runs += 1
 	room = 0
 	coins = 15 * GameData.tree_level("coin")
 	revive_used = false
@@ -148,9 +179,21 @@ func _process(delta: float) -> void:
 	# 히트스톱 끝났으면 원래 속도로
 	if hitstop_end_ms > 0 and Time.get_ticks_msec() >= hitstop_end_ms:
 		hitstop_end_ms = 0
+		Engine.time_scale = GameData.base_time_scale * (slowmo_scale if slowmo_end_ms > 0 else 1.0)
+	# 카메라가 주인공을 따라감 + 달리는 방향을 조금 앞서 보여 줌
+	var lead := Vector2.ZERO
+	if player.facing.length() > 0.0 and state != "hub":
+		var moving := Input.get_vector("move_left", "move_right", "move_up", "move_down").length() > 0.1
+		lead = floor_dir_to_screen(player.facing).normalized() * (28.0 if moving else 0.0)
+	cam_lead = cam_lead.lerp(lead, minf(1.0, 3.0 * delta / maxf(Engine.time_scale, 0.05)))
+	camera.position = to_screen(player.position) + cam_lead
+	# 확대 펀치: 강한 타격 순간 살짝 확대됐다가 돌아옴
+	zoom_extra = move_toward(zoom_extra, 0.0, 0.6 * delta / maxf(Engine.time_scale, 0.05))
+	camera.zoom = Vector2.ONE * (CAMERA_ZOOM + zoom_extra)
+	# 슬로모션 (방의 마지막 적을 쓰러뜨렸을 때)
+	if slowmo_end_ms > 0 and Time.get_ticks_msec() >= slowmo_end_ms:
+		slowmo_end_ms = 0
 		Engine.time_scale = GameData.base_time_scale
-	# 카메라가 주인공을 따라감
-	camera.position = to_screen(player.position)
 	# 화면 흔들림 (카메라를 살짝살짝 움직임)
 	if shake_amount > 0.0:
 		shake_amount = max(shake_amount - 20.0 * delta / Engine.time_scale, 0.0)
@@ -239,11 +282,24 @@ func _room_cleared() -> void:
 	if regen > 0.0:
 		player.heal(regen)
 		spawn_effect("text", player.position, {"text": "+%d" % int(regen), "color": Color("60e080")})
-	get_tree().create_timer(0.8, false).timeout.connect(_give_room_reward)
+	get_tree().create_timer(0.6, false).timeout.connect(_drop_reward_orb)
 
 
-# 이 방에 걸려 있던 보상을 줌
-func _give_room_reward() -> void:
+# v0.6: 보상 구슬을 주인공 근처에 떨어뜨림 → 직접 가서 집어야 받음
+func _drop_reward_orb() -> void:
+	if state != "room_reward":
+		return
+	if room_reward.is_empty():
+		_open_gates()
+		return
+	var orb := RewardOrb.new()
+	orb.setup(self, room_map.random_free_spot(player.position, 40.0, 90.0), room_reward)
+	add_entity(orb)
+	hud.show_message("보상이 떨어졌다! 가서 집으세요", Color("ffe14d"), 1.5)
+
+
+# 구슬에 닿으면 이 방에 걸려 있던 보상을 줌
+func take_room_reward() -> void:
 	if state != "room_reward":
 		return
 	var r := room_reward
@@ -303,6 +359,9 @@ func _open_gates() -> void:
 
 
 func enter_gate(reward: Dictionary) -> void:
+	if state == "hub" and reward.get("type", "") == "start":
+		start_run()
+		return
 	if state != "gates":
 		return
 	Sfx.play("pick", 0.0)
@@ -463,6 +522,8 @@ func on_player_dead() -> void:
 		get_tree().create_timer(0.8, false).timeout.connect(player.use_life)
 		return
 	state = "dead"
+	GameData.deaths += 1
+	GameData.best_room = maxi(GameData.best_room, room)
 	var earned := GameData.bm_reward_run_end(room - 1, false, coins)
 	var extra := ""
 	if room >= MAX_ROOMS:    # 보스까지 갔으면 박씨 1개는 줌
@@ -486,6 +547,8 @@ func revive() -> void:
 
 func _victory() -> void:
 	state = "victory"
+	GameData.boss_kills += 1
+	GameData.best_room = maxi(GameData.best_room, MAX_ROOMS)
 	var earned := GameData.bm_reward_run_end(room, true, coins)
 	# 단계 클리어 보상: 박씨(영구 성장) 3개 + 신물 조각(무기 해금) 1개
 	GameData.baksi += 3
@@ -534,6 +597,17 @@ func shake(amount: float) -> void:
 
 
 # 히트스톱: 세게 때린 순간 게임을 아주 잠깐(0.05~0.1초) 거의 멈춤 → "퍽!" 하는 손맛
+func zoom_punch(amount: float) -> void:
+	zoom_extra = maxf(zoom_extra, amount)
+
+
+# 잠깐 느리게 (실제 시간 기준)
+func slowmo(seconds: float, scale: float) -> void:
+	slowmo_scale = scale
+	Engine.time_scale = scale * GameData.base_time_scale
+	slowmo_end_ms = Time.get_ticks_msec() + int(seconds * 1000)
+
+
 func hitstop(seconds: float) -> void:
 	Engine.time_scale = 0.05 * GameData.base_time_scale
 	var end_ms := Time.get_ticks_msec() + int(seconds * 1000)
@@ -557,6 +631,13 @@ func overload_explosion(pos: Vector2, source) -> void:
 func on_enemy_killed(enemy) -> void:
 	# 보스가 쓰러지면 남은 졸개도 함께 사라짐
 	Sfx.play("kill")
+	GameData.total_kills += 1
+	# 방의 마지막 적: 슬로모션 + 확대 (웨이브가 더 남았으면 안 함)
+	if enemy.kind != "boss" and state == "fight" and pending_spawns == 0 and wave >= ROOM_WAVES[room - 1].size() \
+			and get_tree().get_nodes_in_group("enemies").is_empty():
+		slowmo(0.45, 0.25)
+		zoom_punch(0.12)
+		shake(4.0)
 	if enemy.kind == "boss":
 		shake(6.0)
 		hitstop(0.3)

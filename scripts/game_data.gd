@@ -96,6 +96,7 @@ var small_font: Font
 
 # 게임 기본 속도 (히트스톱이 끝나면 이 값으로 돌아감. 테스트할 때만 바꿈)
 var base_time_scale := 1.0
+const VERSION := "v0.6"
 var dev_mode := false        # 개발자 모드 (?dev=1 / --dev / F12)
 
 # 마우스로 조준 중인지 (터치/키보드만 쓰면 false → 이동 방향으로 조준)
@@ -191,7 +192,15 @@ var tree_levels := {}          # 박씨 나무 칸별 레벨 예: {"hp": 2}
 var relic_shards := 0          # 신물 조각
 var unlocked_weapons := ["sword"]
 var weapon := "sword"          # 지금 고른 무기
-var owned_decor := []          # 산 장식 id 목록 (산 것은 자동 장착)
+var owned_decor := []
+# v0.6 마을 기록 (기록지기 하르방이 알려 줌, NPC 대사 조건에도 씀)
+var runs := 0                  # 출발 횟수
+var deaths := 0                # 쓰러진 횟수
+var boss_kills := 0            # 보스 처치 횟수
+var best_room := 0             # 가장 멀리 간 방 번호
+var total_kills := 0           # 쓰러뜨린 적 수 (전체)
+var seen_lines := []           # 이미 들은 대사 id
+var talk_count := {}           # NPC별 말 건 횟수 (팁 돌려 보여 주기)          # 산 장식 id 목록 (산 것은 자동 장착)
 
 # 박씨 나무: 칸마다 최대 레벨과 레벨당 효과, 박씨 비용
 const BAKSI_TREE := {
@@ -262,6 +271,9 @@ func save_game() -> void:
 	cfg.set_value("meta", "unlocked_weapons", unlocked_weapons)
 	cfg.set_value("meta", "weapon", weapon)
 	cfg.set_value("meta", "owned_decor", owned_decor)
+	cfg.set_value("meta", "dev_mode", dev_mode)
+	for k in ["runs", "deaths", "boss_kills", "best_room", "total_kills", "seen_lines", "talk_count"]:
+		cfg.set_value("village", k, get(k))
 	cfg.save(SAVE_PATH)
 
 
@@ -274,4 +286,7 @@ func load_save() -> void:
 		relic_shards = cfg.get_value("meta", "relic_shards", 0)
 		unlocked_weapons = cfg.get_value("meta", "unlocked_weapons", ["sword"])
 		weapon = cfg.get_value("meta", "weapon", "sword")
+		dev_mode = cfg.get_value("meta", "dev_mode", false)
+		for k in ["runs", "deaths", "boss_kills", "best_room", "total_kills", "seen_lines", "talk_count"]:
+			set(k, cfg.get_value("village", k, get(k)))
 		owned_decor = cfg.get_value("meta", "owned_decor", [])

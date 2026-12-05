@@ -2,11 +2,11 @@
 # ---------------------------------------------------------------
 # 개발자 모드 (테스트용 도구 모음)
 #
-# 켜는 방법
-#   - 웹: 주소 끝에 ?dev=1 을 붙여서 열기  (예: https://donkeyju.github.io/eclipse/?dev=1)
-#   - PC: 실행할 때 --dev 를 붙이거나, 준비 화면에서 F12
-# 켜져 있으면 화면 왼쪽 아래에 "DEV" 표시가 보이고, F1 키로 도구 창을 엽니다.
-# 일반(사용자) 모드에서는 이 창이 절대 열리지 않아요.
+# 켜는 방법 (숨은 버튼)
+#   - 준비 화면 오른쪽 아래의 버전 글자(v0.6)를 빠르게 5번 누르기 → 켜짐 / 다시 5번 → 꺼짐
+#   - (개발용 지름길) 웹 주소 끝 ?dev=1, PC 실행 옵션 --dev
+# 켜져 있으면 오른쪽 위에 작은 "DEV" 버튼이 생기고, 누르면(또는 F1) 도구 창이 열립니다.
+# 켠 상태는 저장되어 다음에 켜도 유지돼요. 일반(사용자) 모드에서는 아무것도 안 보여요.
 #
 # 도구 창에서 할 수 있는 것
 #   무적 켜기/끄기, 지금 방 바로 깨기, 보스 방으로 가기, 스테이지 올리기(궁극기 시험용),
@@ -18,6 +18,7 @@ extends CanvasLayer
 var main
 var panel: PanelContainer
 var badge: Label
+var gear: Button
 var skill_grid: GridContainer
 var info: Label
 var god_mode := false
@@ -41,27 +42,40 @@ func _ready() -> void:
 	badge.add_theme_font_size_override("font_size", 10)
 	badge.add_theme_color_override("font_color", Color("ff60c0"))
 	add_child(badge)
+	gear = Button.new()   # 휴대폰에서도 누를 수 있는 도구 창 버튼
+	gear.text = "DEV"
+	gear.position = Vector2(738, 22)
+	gear.focus_mode = Control.FOCUS_NONE
+	gear.add_theme_font_size_override("font_size", 9)
+	gear.add_theme_color_override("font_color", Color("ff60c0"))
+	gear.pressed.connect(toggle)
+	add_child(gear)
 	_build_panel()
 	_refresh_badge()
 
 
 func _refresh_badge() -> void:
-	badge.visible = GameData.dev_mode
-	badge.text = "DEV  F1 도구" + ("  · 무적" if god_mode else "")
+	badge.visible = GameData.dev_mode and god_mode
+	badge.text = "무적"
+	gear.visible = GameData.dev_mode
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	if event.keycode == KEY_F12 and main.state == "hub":
-		GameData.dev_mode = not GameData.dev_mode
-		main.hud.show_message("개발자 모드 " + ("켜짐" if GameData.dev_mode else "꺼짐"), Color("ff60c0"))
-		_refresh_badge()
-		if not GameData.dev_mode and panel.visible:
-			toggle()
-		return
 	if event.keycode == KEY_F1 and GameData.dev_mode:
 		toggle()
+
+
+func set_dev(on: bool) -> void:
+	GameData.dev_mode = on
+	GameData.save_game()
+	main.hud.show_message("개발자 모드 " + ("켜짐" if on else "꺼짐"), Color("ff60c0"))
+	if not on:
+		god_mode = false
+		if panel.visible:
+			toggle()
+	_refresh_badge()
 
 
 func toggle() -> void:
@@ -82,7 +96,7 @@ func _process(_delta: float) -> void:
 # ---------- 화면 만들기 ----------
 func _build_panel() -> void:
 	panel = PanelContainer.new()
-	panel.position = Vector2(20, 14)
+	panel.position = Vector2(90, 14)
 	panel.size = Vector2(600, 330)
 	panel.visible = false
 	var bg := StyleBoxFlat.new()

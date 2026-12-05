@@ -23,7 +23,7 @@ func setup(_main, pos: Vector2, _reward: Dictionary) -> void:
 func _process(delta: float) -> void:
 	t += delta
 	# 문 앞(방 안쪽으로 반 칸)에 닿으면 들어감
-	if not used and main.state == "gates" and main.player.position.distance_to(position) < 26.0:
+	if not used and main.state in ["gates", "hub"] and main.player.position.distance_to(position) < 26.0:
 		used = true
 		main.enter_gate(reward)
 	queue_redraw()

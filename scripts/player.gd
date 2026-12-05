@@ -28,9 +28,16 @@ var aim := Vector2.RIGHT      # 공격/스킬을 쏘는 방향
 
 var dash_time := 0.0
 var dash_cd := 0.0
+var dash_charges := 2          # 남은 대시 횟수 (최대 2)
+var dash_recharge := 0.0       # 다음 대시가 충전되기까지 남은 시간
 var dash_dir := Vector2.ZERO
 var invuln := 0.0             # 무적 남은 시간
 var attack_cd := 0.0
+var attack_buffer := 0.0       # 선입력: 공격 버튼을 누른 걸 잠깐 기억
+var swing_left := 0.0          # 칼이 닿을 때까지 남은 시간 (0보다 크면 휘두르는 중)
+var swing_total := 0.0
+var swing_step := 0
+var swing_aim := Vector2.RIGHT
 var attack_step := 0          # 콤보 몇 번째 타격인지 (0,1,2)
 var combo_window := 0.0       # 이 시간 안에 다시 누르면 다음 타격으로 이어짐
 var hurt_flash := 0.0
@@ -59,9 +66,11 @@ const FEET := Vector2(24, 44)   # 칸 안에서 발이 닿는 점 (이 점이 �
 const ANIMS := {
 	"idle":    {"file": "01_idle_SW_192x48.png",  "fps": 6.0,  "loop": true},
 	"run":     {"file": "02_run_SW.png",   "fps": 12.0, "loop": true},
-	"attack1": {"file": "03_attack1_SW.png", "fps": 18.0, "loop": false},
-	"attack2": {"file": "04_attack2_SW.png", "fps": 18.0, "loop": false},
-	"attack3": {"file": "05_attack3_SW.png", "fps": 16.0, "loop": false},
+	# 공격은 칸마다 보여 주는 시간(durs)이 다름: 준비 칸은 길게, 휘두르는 칸은 짧게, 마지막 칸은 잠깐 멈춤
+	# hit = 칼이 닿는 칸 번호 → 이 칸이 보일 때 피해가 들어감
+	"attack1": {"file": "03_attack1_SW.png", "fps": 12.0, "loop": false, "durs": [0.07, 0.07, 0.11, 0.10], "hit": 2},
+	"attack2": {"file": "04_attack2_SW.png", "fps": 12.0, "loop": false, "durs": [0.06, 0.09, 0.05, 0.13], "hit": 3},
+	"attack3": {"file": "05_attack3_SW.png", "fps": 12.0, "loop": false, "durs": [0.07, 0.11, 0.11, 0.05, 0.18], "hit": 3},
 	"dash":    {"file": "06_dash_SW.png",  "fps": 18.0, "loop": false},
 	"hit":     {"file": "07_hit_SW.png",    "fps": 10.0, "loop": false},
 	"down":    {"file": "08_down_getup_SW.png", "fps": 8.0, "loop": false},
@@ -106,7 +115,38 @@ static func _load_sheets() -> void:
 func play_anim(name: String, lock := false) -> void:
 	anim = name
 	anim_time = 0.0
-	anim_lock = sheets[name]["frames"] / ANIMS[name]["fps"] if lock else 0.0
+	anim_lock = anim_length(name) if lock else 0.0
+
+
+# 동작 하나가 끝까지 재생되는 데 걸리는 시간
+static func anim_length(name: String) -> float:
+	if ANIMS[name].has("durs"):
+		var total := 0.0
+		for d in ANIMS[name]["durs"]:
+			total += d
+		return total
+	return sheets[name]["frames"] / ANIMS[name]["fps"]
+
+
+# 동작이 시작되고 t초 뒤에 보여 줄 칸 번호
+static func anim_frame(name: String, t: float) -> int:
+	if ANIMS[name].has("durs"):
+		var durs: Array = ANIMS[name]["durs"]
+		for i in durs.size():
+			if t < durs[i]:
+				return i
+			t -= durs[i]
+		return durs.size() - 1
+	return int(t * ANIMS[name]["fps"])
+
+
+# 칼이 닿는 칸이 나오기까지 걸리는 시간
+static func hit_time(name: String) -> float:
+	var durs: Array = ANIMS[name]["durs"]
+	var total := 0.0
+	for i in ANIMS[name]["hit"]:
+		total += durs[i]
+	return total
 
 
 func reset_stats() -> void:
@@ -231,7 +271,8 @@ func _process(delta: float) -> void:
 			_dash_end()
 		main.spawn_effect("after", position, {"flip": main.floor_dir_to_screen(dash_dir).x > 0})
 	else:
-		position += move * speed * delta
+		var slow := 0.25 if anim.begins_with("attack") and anim_lock > 0.0 else 1.0   # 휘두르는 동안은 거의 멈춤
+		position += move * speed * slow * delta
 
 	# 벽·소품·낭떠러지에 막힘 + 방 밖으로 못 나감
 	position = main.clamp_to_arena(position, RADIUS + 2)
@@ -244,19 +285,44 @@ func _process(delta: float) -> void:
 		take_damage(7.0, true)
 
 	# --- 행동 입력 ---
-	if Input.is_action_just_pressed("dash") and dash_cd <= 0.0:
+	# 대시는 2번까지 연속으로 쓸 수 있고, 한 번씩 다시 충전됨
+	if dash_charges < 2:
+		dash_recharge -= delta
+		if dash_recharge <= 0.0:
+			dash_charges += 1
+			dash_recharge = dash_cooldown * 1.6
+	if Input.is_action_just_pressed("dash") and dash_cd <= 0.0 and dash_charges > 0:
+		dash_charges -= 1
+		if dash_charges == 1:
+			dash_recharge = dash_cooldown * 1.6
 		dash_dir = move.normalized() if move.length() > 0.1 else facing
 		dash_time = DASH_TIME
-		dash_cd = dash_cooldown
+		dash_cd = 0.18   # 연속 대시 사이 최소 간격
 		play_anim("dash", true)
 		anim_flip = main.floor_dir_to_screen(dash_dir).x > 0
 		invuln = max(invuln, DASH_TIME + 0.05)
 		attack_cd = 0.0   # 대시로 공격 후딜레이를 끊을 수 있음 (캔슬)
 		Sfx.play("dash")
+	# 공격 입력은 0.25초 동안 기억해 둠 (선입력) → 휘두르는 중에 눌러도 다음 타가 자연스럽게 이어짐
+	attack_buffer = max(attack_buffer - delta, 0.0)
+	# 마을에서는 공격 버튼 = 가까운 사람에게 말 걸기
+	if main.state == "hub" and Input.is_action_just_pressed("attack") and main.hub_interact():
+		Input.action_release("attack")
+	elif Input.is_action_just_pressed("attack"):
+		attack_buffer = 0.25
 	if Input.is_action_just_pressed("attack") and (dash_time > 0.0 or dash_attack_window > 0.0):
+		attack_buffer = 0.0
 		_dash_attack()
-	elif Input.is_action_pressed("attack") and attack_cd <= 0.0:
+	elif (attack_buffer > 0.0 or Input.is_action_pressed("attack")) and attack_cd <= 0.0 and swing_left <= 0.0:
+		attack_buffer = 0.0
 		_melee_attack()
+	# 휘두르는 중: 칼이 닿는 순간에 피해를 넣고, 그 전까지는 앞으로 내딛음
+	if swing_left > 0.0:
+		swing_left -= delta
+		var step_px: float = [10.0, 10.0, 16.0][swing_step] * delta / swing_total
+		position = main.room_map.resolve(position, main.clamp_to_arena(position + swing_aim * step_px, RADIUS + 2), RADIUS)
+		if swing_left <= 0.0:
+			_melee_hit(swing_step, swing_aim)
 	if Input.is_action_just_pressed("skill_1"):
 		cast_q()
 	if Input.is_action_just_pressed("skill_2"):
@@ -293,6 +359,35 @@ func _hit_breakables(center: Vector2, reach: float, dir: Vector2, arc_deg: float
 func _melee_attack() -> void:
 	if combo_window <= 0.0:
 		attack_step = 0
+	var name := "attack%d" % (attack_step + 1)
+	# 조준 보정: 앞쪽 70도 안, 70픽셀 안에 적이 있으면 그쪽으로 살짝 몸을 돌림
+	var best = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var d: Vector2 = e.position - position
+		if d.length() < 70.0 and absf(aim.angle_to(d)) < deg_to_rad(70.0):
+			if best == null or d.length() < (best.position - position).length():
+				best = e
+	if best != null:
+		aim = (best.position - position).normalized()
+		facing = aim
+	play_anim(name, true)
+	anim_flip = main.floor_dir_to_screen(aim).x > 0
+	swing_step = attack_step
+	swing_aim = aim
+	swing_total = hit_time(name)
+	swing_left = swing_total
+	Sfx.play("swing")
+	var spd: float = weapon["speed"] * (1.0 + 0.15 * lv("gale_speed"))
+	# 다음 타는 이번 동작이 거의 끝나야 나감 (마지막 칸 일부는 다음 타로 끊을 수 있음)
+	attack_cd = (anim_length(name) - (0.04 if attack_step < 2 else 0.0)) / spd
+	anim_lock = anim_length(name) / spd
+	combo_window = attack_cd + 0.45
+	attack_step = (attack_step + 1) % 3
+
+
+# 칼이 닿는 순간 (휘두르기 시작하고 조금 뒤)
+func _melee_hit(step: int, aim: Vector2) -> void:
+	var attack_step := step
 	var damages := [10.0, 10.0, 18.0]
 	var ranges := [26.0, 26.0, 32.0]
 	var range_mult: float = weapon["reach"] * (1.0 + 0.2 * lv("sun_edge"))
@@ -303,8 +398,6 @@ func _melee_attack() -> void:
 	if el == "fire":
 		dmg += 4.0 * lv("fire_slash") * 0.5
 	var big := attack_step == 2
-	play_anim("attack%d" % (attack_step + 1), true)
-	anim_flip = main.floor_dir_to_screen(aim).x > 0
 
 	# 부채꼴 안의 적에게 피해
 	var hit_list := []
@@ -343,20 +436,16 @@ func _melee_attack() -> void:
 			for e in get_tree().get_nodes_in_group("enemies"):
 				if e.position.distance_to(c) < 24.0 + e.radius:
 					e.call_deferred("take_hit", 12.0 * lv("heat_blow") * power, "", (e.position - c).normalized() * 120.0)
-	Sfx.play("swing")
 	if hit_list.size() > 0:
 		# 맞혔을 때만 히트스톱 + 흔들림. 3타째는 더 세게
 		main.hitstop(0.05 if not big else 0.1)
 		main.shake(1.5 if not big else 3.5)
+		if big:
+			main.zoom_punch(0.06)
 		Sfx.play("hit" if not big else "heavy")
 
 	var col: Color = Color.WHITE if el == "" else GameData.ELEMENTS[el]["color"]
 	main.spawn_effect("slash", position, {"dir": aim, "radius": reach, "big": big, "color": col, "flip": attack_step == 1})
-	position = main.room_map.resolve(position, position + aim * 4.0, RADIUS)   # 살짝 앞으로 내딛기
-	var spd: float = weapon["speed"] * (1.0 + 0.15 * lv("gale_speed"))
-	attack_cd = (0.22 if not big else 0.45) / spd
-	combo_window = 0.5
-	attack_step = (attack_step + 1) % 3
 
 
 # ===== 대시 공격: 대시 중(또는 직후)에 공격 → 앞으로 쭉 찌르며 돌진 =====
@@ -377,11 +466,13 @@ func _dash_attack() -> void:
 			hit_any = true
 	_hit_breakables(start + dir * 20.0, 24.0, dir, 180.0)
 	main.spawn_effect("thrust", start, {"dir": dir})
-	play_anim("attack2", true)
+	play_anim("attack3", true)   # 대시 공격 = 3타 큰 베기 동작
+	anim_time = hit_time("attack3")   # 바로 내려치는 칸부터
 	anim_flip = main.floor_dir_to_screen(dir).x > 0
 	attack_cd = 0.3
 	Sfx.play("swing", 0.0)
 	if hit_any:
+		main.zoom_punch(0.07)
 		main.hitstop(0.09)
 		main.shake(3.0)
 		Sfx.play("heavy")
@@ -585,8 +676,19 @@ func take_damage(amount: float, from_floor := false) -> void:
 		invuln = 0.15
 		main.spawn_effect("text", position, {"text": str(int(amount)), "color": Color("ff9040")})
 		main.shake(1.5)
+	elif amount >= 18.0 and hp > 0.0:
+		# 아주 센 공격(보스 내려찍기 등)은 쓰러졌다가 일어남
+		invuln = 1.1
+		play_anim("down", true)
+		anim_lock = anim_length("down")
+		swing_left = 0.0
+		main.shake(6.0)
+		main.hitstop(0.12)
+		main.spawn_effect("text", position, {"text": str(int(amount)), "color": Color("ff5050"), "big": true})
+		main.spawn_effect("spark", position, {"color": Color("ff5050")})
 	else:
 		invuln = 0.7
+		swing_left = 0.0
 		play_anim("hit", true)
 		main.shake(4.0)
 		main.hitstop(0.08)
@@ -629,7 +731,7 @@ func _draw() -> void:
 		return
 	var sheet: Dictionary = sheets[anim]
 	var info: Dictionary = ANIMS[anim]
-	var frame := int(anim_time * info["fps"])
+	var frame := anim_frame(anim, anim_time)
 	if info["loop"]:
 		frame = frame % sheet["frames"]
 	else:

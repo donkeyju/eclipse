@@ -111,6 +111,20 @@ const LAYOUTS := {
 		"#..............",
 		"#......S.......",
 	],
+	# v0.6 시작 마을 (프롤로그): 1~6 = 마을 사람 자리, G = 전투로 나가는 홍살문
+	"village": [
+		"#####G#######",
+		"#h....,....h.",
+		"#..1..,..2...",
+		"#.....,......",
+		"#.t...,...w..",
+		"#,,,,,,,,,,,,",
+		"#..3..,..4...",
+		"#.....,......",
+		"#.d...,...5..",
+		"#..6..,......",
+		"#.....S......",
+	],
 	"market": [
 		"#####G###G###",
 		"#............",
@@ -174,7 +188,7 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	# 가끔 좌우(대각선) 뒤집기 → 같은 배치도 다르게 보임
-	var mirror := layout_name != "boss" and rng.randf() < 0.5
+	var mirror := not layout_name in ["boss", "village"] and rng.randf() < 0.5
 	for y in h:
 		var row := []
 		for x in w:
@@ -210,6 +224,10 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 						var edge := x == 0 or y == 0 or x == w - 1 or y == h - 1
 						o.variant = "pillar" if edge else ["rubble", "old_rubble0", "old_rubble1"][rng.randi_range(0, 2)]
 					main.add_entity(o)
+				"1", "2", "3", "4", "5", "6":
+					var npc := Npc.new()
+					npc.setup(main, ch, center)
+					main.add_entity(npc)
 				"p", "c":
 					var b := Breakable.new()
 					b.setup(main, "pot" if ch == "p" else "chest", center)
@@ -249,7 +267,7 @@ func blocked_cell(c: Vector2i) -> bool:
 	var ch := char_at(c)
 	if ch == "G":
 		return not gates_open   # 문이 열리면 지나갈 수 있음
-	return ch in ["#", " ", "t", "T", "d", "f", "w", "s", "h", "M"]
+	return ch in ["#", " ", "t", "T", "d", "f", "w", "s", "h", "M", "1", "2", "3", "4", "5", "6"]
 
 
 # 원(위치 + 반지름)이 막힌 칸에 걸리나?

@@ -274,3 +274,24 @@ market (small lantern above a goblin's straw mat).
 Make 9 small icons, 3 per element — fire: flame, sunbeam, explosion; lightning: chain spark, thunder drum, gust; water: wave, mist, spring.
 [ICON SPEC]
 ```
+
+---
+
+## v0.6 시작 마을 NPC 요청 (지금은 코드로 그린 임시 사람)
+
+공통 규칙은 주인공 시트와 같아요: 48x48 칸, 발은 아래에서 4픽셀 위 줄(44), 왼쪽 아래(SW)를 봄, 어두운 밤 분위기, #FF00FF 배경.
+각 NPC마다 **대기 4칸**(숨쉬기) + **말하기 4칸**(손짓) 시트 2장이면 돼요.
+
+```
+[NPC SPEC]
+- Pixel art character sprite sheet, 48x48 per frame, feet on row 44, facing south-west (3/4 view), isometric game.
+- Row of 4 frames, no gaps, transparent or solid #FF00FF background, no text.
+- Max 24 colors, 1-pixel dark outline, dark moody night palette with warm torch rim light.
+- Korean Jeju-island folk style clothing (hanbok / jeju galot), 1800s village.
+```
+1) 삼승할망 (체력·회복): `old grandmother goddess of birth, white hair bun, pale pink hanbok, holding red thread spool, gentle smile. Idle breathing 4 frames + talking 4 frames. [NPC SPEC]`
+2) 무쇠 장인 (공격력·무기): `burly blacksmith, leather apron, black headband, hammer on shoulder, soot on face. Idle 4 + talking 4. [NPC SPEC]` + 무기걸이 소품 1개 `wooden weapon rack with a sword and a spear, 48x48`
+3) 촌장 (이야기·팁): `old village chief, black gat hat, blue-gray hanbok, long white beard, walking stick. Idle 4 + talking 4. [NPC SPEC]`
+4) 도깨비 상인 (엽전·장식): `small mischievous dokkaebi goblin merchant, green skin, one small horn, yellow headscarf, sack of goods, grin. Idle 4 + talking 4. [NPC SPEC]`
+5) 바람 아이 (대시): `small child messenger of the wind goddess Yeongdeung, light blue clothes, white headband, scarf flowing in wind. Idle 4 + talking 4. [NPC SPEC]`
+6) 기록지기 하르방 (기록): 지금 쓰는 돌하르방 그림 그대로 써도 돼요. 원하면 `stone hareubang statue with faint glowing carved runes, eyes glow softly when talking, 4 frames` 

@@ -11,6 +11,10 @@ var hub_shot := false
 var ult_cheat := false
 var stuck := 0.0
 var dev_done := false
+var talk_i := 0
+var npc_i := 0
+var npc_shots := []
+var orb_shot := false
 var dev_boss := false
 
 func _ready() -> void:
@@ -39,12 +43,33 @@ func _process(delta: float) -> void:
 	if int(t * 10) % 50 == 0 and OS.get_environment("DBG") == "1":
 		print("t=%.1f state=%s room=%d pos=%s en=%s" % [t, main.state, main.room, p.position, get_tree().get_nodes_in_group("enemies").map(func(e): return [e.position, e.get("kind")])])
 	if main.state == "hub":
+		# 마을 시험: 촌장 첫 대사 → 사람마다 말 걸기 → 홍살문으로 걸어가서 출발
+		if main.hud.npc_open != "":
+			if t - last_shot > 0.4:
+				if main.hud.npc_open in ["2", "6"] and not main.hud.npc_open in npc_shots:
+					npc_shots.append(main.hud.npc_open)
+					_shot("npc" + main.hud.npc_open)
+					return
+				print("npc ", main.hud.npc_open, ": ", main.hud.npc_line.left(30))
+				main.hud.close_npc()
+				npc_i += 1
+			return
 		if t > 1.0 and not hub_shot:
 			hub_shot = true
-			main.hud.show_hub()
-			_shot("hub")
-		elif t > 1.6:
-			main.start_run()
+			_shot("village")
+			return
+		if t > 1.2 and talk_i < 6:
+			talk_i += 1
+			npc_i += 1
+			main.talk_to(str(talk_i))
+			return
+		if talk_i >= 6:
+			for g in main.entities.get_children():
+				if g is Gate:
+					_walk_to(p, g.position)
+					stuck += delta
+					if stuck > 6.0:
+						p.position = g.position
 		return
 	if main.hud.reward_panel.visible and t - last_shot > 2.0:
 		_shot("reward")
@@ -73,6 +98,18 @@ func _process(delta: float) -> void:
 		return
 	for a in ["move_left","move_right","move_up","move_down","attack","skill_1","skill_2","combo","dash"]:
 		Input.action_release(a)
+	if main.state == "room_reward":
+		# 보상 구슬로 걸어감
+		for o in main.entities.get_children():
+			if o is RewardOrb:
+				if o.drop_h == 0.0 and not orb_shot:
+					orb_shot = true
+					_shot("orb")
+				_walk_to(p, o.position)
+				stuck += delta
+				if stuck > 5.0:
+					p.position = o.position
+		return
 	if main.state == "gates":
 		# 가장 가까운 문으로 걸어감
 		var best = null
@@ -105,7 +142,8 @@ func _process(delta: float) -> void:
 		print("dev ult=", main.player.ult, " coins=", main.coins, " weapons=", GameData.unlocked_weapons)
 		await get_tree().create_timer(0.5, true, false, true).timeout
 		_shot("devpanel")
-		await RenderingServer.frame_post_draw
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
 		dev.toggle()
 		dev._clear_room()
 		return

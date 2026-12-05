@@ -31,6 +31,8 @@ var radius := 6.0
 var contact_dmg := 10.0
 
 var knock_vel := Vector2.ZERO   # 맞고 밀려나는 속도
+var wall_slam_cd := 0.0          # 벽 쾅 연속 방지
+var drop_h := 70.0               # 등장할 때 떨어지는 높이 (그리기만 위로 띄움)
 var flash := 0.0
 var ai_timer := 0.0
 var ai_state := "move"
@@ -63,6 +65,14 @@ func setup(_main, _kind: String, room: int) -> void:
 
 func _process(delta: float) -> void:
 	var player = main.player
+	# 등장: 위에서 떨어지듯 내려옴 (떨어지는 동안은 아무것도 안 함)
+	if drop_h > 0.0:
+		drop_h = max(drop_h - 280.0 * delta, 0.0)
+		if drop_h == 0.0:
+			main.spawn_effect("ring", position, {"radius": radius + 8.0, "color": Color("c06080")})
+			main.shake(1.5)
+		queue_redraw()
+		return
 	flash = max(flash - delta, 0.0)
 	ai_timer -= delta
 	wet = max(wet - delta, 0.0)
@@ -113,7 +123,24 @@ func _process(delta: float) -> void:
 			position += d.normalized() * (min_d - d.length()) * 0.5
 
 	position = main.clamp_to_arena(position, radius)
+	var before_wall := position
 	position = main.room_map.resolve(prev_pos, position, radius * 0.7)
+	# 벽 쾅! 세게 밀려나다가 벽·소품에 부딪히면 추가 피해 + 큰 흔들림
+	if knock_vel.length() > 150.0 and before_wall.distance_to(position) > 0.5 and wall_slam_cd <= 0.0:
+		wall_slam_cd = 0.4
+		var slam: float = 12.0 * main.player.power * minf(knock_vel.length() / 250.0, 1.6)
+		knock_vel = -knock_vel * 0.25   # 살짝 튕겨 나옴
+		stun = max(stun, 0.5)
+		main.spawn_effect("burst", position, {"radius": 18.0, "color": Color("e8e0d0")})
+		main.spawn_effect("text", position + Vector2(0, -6), {"text": "쾅!", "color": Color("ffe14d"), "big": true})
+		main.shake(4.0)
+		main.hitstop(0.07)
+		main.zoom_punch(0.06)
+		Sfx.play("heavy", 0.0)
+		take_hit(slam, "", Vector2.ZERO, true)
+		if hp <= 0.0:
+			return
+	wall_slam_cd = max(wall_slam_cd - delta, 0.0)
 	z_index = int(position.x + position.y)
 
 	# 몸통 박치기 피해
@@ -161,7 +188,7 @@ func _brute_ai(player, slow: float, delta: float) -> void:
 				ai_state = "charge"
 				ai_timer = 0.45
 		"charge":
-			position += charge_dir * 200.0 * slow * delta
+			position += charge_dir * 270.0 * slow * delta   # v0.6: 더 빠르고 날카로운 돌진
 			if ai_timer <= 0.0:
 				ai_state = "move"
 				ai_timer = 1.3
@@ -304,7 +331,13 @@ func _draw() -> void:
 	var sq := squash * 0.3
 	var up: Transform2D = main.counter
 	var px := 2.0   # v0.4: 주인공이 48픽셀이 되어 적 임시 그림도 2배로 키움 (나중에 새 그림으로 교체)
-	var base := Vector2(0, -radius * 1.1)   # 그림 가운데를 발밑보다 위로
+	# 돌진 예고: 바닥에 빨간 돌진 경로를 그림 (점점 진해짐)
+	if ai_state == "windup" and (kind == "brute" or (kind == "boss" and boss_pattern == 1)):
+		var a := clampf(1.0 - ai_timer / 0.7, 0.2, 1.0)
+		var length := 120.0 if kind == "brute" else 130.0
+		var side := charge_dir.orthogonal() * radius * 0.8
+		draw_colored_polygon(PackedVector2Array([side, charge_dir * length + side, charge_dir * length - side, -side]), Color(1, 0.2, 0.2, 0.25 * a))
+	var base := Vector2(0, -radius * 1.1 - drop_h)   # 그림 가운데를 발밑보다 위로 (+ 떨어지는 높이)
 	var squash_t := Transform2D(0.0, Vector2(1.0 + sq, 1.0 - sq), 0.0, Vector2(0, radius * 0.9 * sq))
 	draw_set_transform_matrix(up * squash_t)
 	var flip: bool = main.floor_dir_to_screen(main.player.position - position).x < 0
