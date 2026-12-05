@@ -3,6 +3,30 @@
 그림 생성 도구에 그대로 붙여 넣어 쓰는 요청문입니다.
 **항상 같은 대화창에서, 1단계 결과 이미지를 첨부한 채로** 2단계를 요청하세요. (얼굴·옷이 덜 바뀝니다)
 
+## ★ 그림체 기준 (2026-12-06 확정: "엄격한 픽셀아트" A안)
+
+HD 그림체 대신 **엄격한 픽셀아트**로 가기로 했어요. 아래 규칙은 주인공·NPC·적·맵·아이콘 **모든 요청에 공통**이에요.
+비교 시안: 프로젝트 파일 `game/art/style-compare/` (A_strict_pixel.png 가 기준 그림)
+
+1. **공용 팔레트 30색만 사용** — `art/palette/eclipse30_swatch.png` (색 견본), `art/palette/eclipse30.hex` (색 코드).
+   요청할 때 견본 그림을 **같이 첨부**하고 "이 색만 써 줘"라고 붙이면 가장 잘 지켜져요. 장(챕터)마다 팔레트를 따로 만들지 않아요.
+2. **불·초가지붕·짚처럼 원래 밝은 것도 어둡게** — 가장 밝은 노랑(#f2c46a)은 불꽃 한가운데 아주 작은 점에만. 지붕·짚은 바랜 갈색(#86603a, #b0844a)까지만.
+3. **주인공 색 보호** — 달 보라 2색(#4a3a5e, #6e5a86)은 대별왕 전용. 다른 그림에는 쓰지 않아요. 주인공 그림에 조명·불빛 색을 입히지 않아요 (원래 옷 색 그대로).
+4. **모든 그림 같은 외곽선** — 1픽셀, 가장 어두운 색(#0d0a10). 바닥 타일만 외곽선 없음.
+5. **부드러운 그라데이션 금지** — 명암은 2~3단계 계단처럼 끊어서. 안티에일리어싱·흐림·노이즈 없음.
+6. **같은 픽셀 크기** — 모든 그림은 게임 1픽셀 = 그림 1픽셀 기준(8배 확대 격자로 받기). 큰 그림을 줄여서 쓰지 않아요.
+7. 받은 그림은 넣기 전에 정리 스크립트로 한 번 더 30색에 맞춰요 (참고: `art/palette/pixelize_mockup.py`). 그래도 원본이 규칙을 지킬수록 결과가 깨끗해요.
+
+모든 영어 요청 끝에 붙이는 문장:
+```
+[STYLE]
+- Strict pixel art. Use ONLY the colors in the attached 30-color palette image; no other colors.
+- Dark night mood. Fire, thatch and straw stay muted: the brightest yellow appears only as tiny flame cores.
+- Shading in 2-3 hard steps, never smooth gradients. No anti-aliasing, blur, glow halos or noise.
+- 1-pixel outline in the darkest palette color (#0d0a10) on characters, props and walls (none on floor tiles).
+- The two moon-violets (#4a3a5e, #6e5a86) are reserved for the hero; do not use them on anything else.
+```
+
 ## 공통 규칙 (모든 요청 끝에 붙이기)
 
 ```
@@ -11,8 +35,9 @@
 - 배경 완전 투명
 - 모든 프레임에서 발 위치 동일: 아래에서 4픽셀 위, 가로 가운데
 - 캐릭터 키 약 36~40픽셀, 모든 프레임에서 얼굴·머리·옷·무기 모양 동일
-- 안티에일리어싱 없음, 1픽셀 어두운 외곽선, 색 16색 이내
-- 어두운 바닥 위에서도 보이도록 머리·어깨에 밝은 1픽셀 테두리빛
+- 안티에일리어싱 없음, 1픽셀 외곽선(#0d0a10), 첨부한 공용 팔레트 색만 사용 (한 캐릭터 16색 이내)
+- 어두운 바닥 위에서도 보이도록 머리·어깨에 1픽셀 테두리빛 (팔레트 안의 색으로, 하얗게 날리지 않게)
+- 불빛·조명 색을 옷에 입히지 말 것 (원래 옷 색 그대로)
 - 시점: 아이소메트릭 쿼터뷰, 캐릭터는 왼쪽 아래(남서)를 바라봄
 - 이펙트(검기, 빛)는 그리지 말 것 (게임에서 따로 그림)
 ```
@@ -45,7 +70,7 @@
 무기 그림 요청 (무기마다 1장):
 ```
 48x48 도트 [무기 이름] 1개를 그려 줘. 손잡이(쥐는 곳)가 정확히 그림 가운데(24,24)에 오게,
-오른쪽 위 45도 방향으로 놓인 모습. 배경 투명, 안티에일리어싱 없음, 1픽셀 어두운 외곽선, 8색 이내.
+오른쪽 위 45도 방향으로 놓인 모습. 배경 투명, 안티에일리어싱 없음, 1픽셀 외곽선(#0d0a10), 공용 팔레트 색만 8색 이내.
 ```
 
 ## 2단계: 동작별 시트 (1단계 결과를 첨부하고 하나씩)
@@ -85,6 +110,8 @@
   (each frame = 384x384, every art pixel is a perfect 8x8 block).
 - No anti-aliasing, no blur, no gradients, no noise. Max 16 colors, 1-pixel dark outline.
 - Transparent background (or solid #FF00FF).
+- No firelight or colored lighting on the clothes; keep the hero's own colors.
+[STYLE]
 - Character height 40 art pixels, feet on row 44 (4 px above bottom), horizontally centered.
 - Same size, proportions, face, clothes as the reference in every frame.
 - Isometric 3/4 view. No effects (no slash trails, no glow).
@@ -125,16 +152,18 @@ Using the attached character exactly: [DIRECTION], [ACTION], frame [N] of [TOTAL
 - Floor tile = flat diamond 48 px wide x 24 px tall (art pixels). Edges must tile seamlessly.
 - Wall block = 48 px wide x 64 px tall (24 px diamond top + 40 px front faces).
 - Props sit on one or two 48x24 footprints, max 96 px tall, base touching the bottom of their box.
-- Light from the top-left. Max 24 colors for the whole chapter. 1-pixel dark outline on props and walls, none on floor tiles.
+- Light from the top-left. Use only the shared 30-color palette (same for every chapter). 1-pixel dark outline on props and walls, none on floor tiles.
 - Floor colors darker and less saturated than characters, so a 48 px tall hero stands out.
 - Solid #FF00FF background. Each piece separated by at least 8 empty art pixels, laid out in a neat grid, no text or labels.
 - MOOD: dark, moody dusk-to-night palette for every chapter. Low brightness, muted desaturated colors,
   deep purple-blue shadows; only small warm accents (fire, glowing flowers, lanterns) are bright. Never a bright daytime look.
+- Thatch, straw and wood are dull brown, not yellow. Flames are mostly deep orange-red; bright yellow only in tiny cores.
 - FLOOR: simple and calm. Large flat shapes, low contrast, very little texture; no busy patterns.
   Make 6 almost-plain variants and only 2 detailed accent tiles.
 - WALLS: modular. Each wall block covers exactly ONE floor tile edge (48 px along the diagonal),
   so blocks snap together end to end. Give two directions: a block running up-right (/) and a block running down-right (\),
   plus one outer corner and one inner corner. Same height (40 px front face) for every block.
+[STYLE]
 ```
 
 ## Per-request lines (이 부분만 바꿔서)
@@ -202,12 +231,12 @@ Chapter: heavenly palace above the clouds, dancheong-painted wooden pillars, blu
 
 ## 3장 — 해 사냥 (동쪽 모래벌판)
 ```
-Chapter: scorching eastern shore under the second sun, white-hot sand, red rocks, heat haze, extremely bright.
+Chapter: scorched eastern shore at dusk under the second sun, dark rust-red sand, black-red rocks, heat haze; still a dark scene — only the sun spots on the ground glow.
 ```
 - 바닥: `floor tile sheet: hot sand variants, cracked dry ground, red rock flat tiles, cloud-shade tiles (darker cool sand)`
 - 벽: `wall sheet: red rock cliff blocks, sun-bleached driftwood barrier`
 - 소품: `prop sheet: bleached bones, dead tree, sun altar stone, burning cactus-like plant, broken boat`
-- 함정: `hazard sheet: sunbeam spot heating the sand, 5 frames from yellow to white-hot`
+- 함정: `hazard sheet: sunbeam spot heating the sand, 5 frames from dull red to deep orange (tiny yellow core only in the last frame)`
 
 ## 4장 — 달 사냥 (얼어붙은 호수)
 ```
@@ -253,6 +282,7 @@ Chapter: giant gourd vine in the night sky. Make a floor tile sheet: 6 almost-pl
 - Centered symbol inside a round medallion frame, readable at small size.
 - Dark moody palette; the symbol itself glows in its element color.
 - Solid #FF00FF background, icons in one row with 8 empty art pixels between them, no text.
+[STYLE]
 ```
 
 ## 요청 줄
@@ -286,7 +316,8 @@ Make 9 small icons, 3 per element — fire: flame, sunbeam, explosion; lightning
 [NPC SPEC]
 - Pixel art character sprite sheet, 48x48 per frame, feet on row 44, facing south-west (3/4 view), isometric game.
 - Row of 4 frames, no gaps, transparent or solid #FF00FF background, no text.
-- Max 24 colors, 1-pixel dark outline, dark moody night palette with warm torch rim light.
+- Max 24 colors, 1-pixel dark outline, dark moody night palette with a faint warm rim light (no washed-out clothes).
+[STYLE]
 - Korean Jeju-island folk style clothing (hanbok / jeju galot), 1800s village.
 ```
 1) 삼승할망 (체력·회복): `old grandmother goddess of birth, white hair bun, pale pink hanbok, holding red thread spool, gentle smile. Idle breathing 4 frames + talking 4 frames. [NPC SPEC]`
