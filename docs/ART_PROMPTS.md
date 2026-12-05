@@ -128,6 +128,13 @@ Using the attached character exactly: [DIRECTION], [ACTION], frame [N] of [TOTAL
 - Light from the top-left. Max 24 colors for the whole chapter. 1-pixel dark outline on props and walls, none on floor tiles.
 - Floor colors darker and less saturated than characters, so a 48 px tall hero stands out.
 - Solid #FF00FF background. Each piece separated by at least 8 empty art pixels, laid out in a neat grid, no text or labels.
+- MOOD: dark, moody dusk-to-night palette for every chapter. Low brightness, muted desaturated colors,
+  deep purple-blue shadows; only small warm accents (fire, glowing flowers, lanterns) are bright. Never a bright daytime look.
+- FLOOR: simple and calm. Large flat shapes, low contrast, very little texture; no busy patterns.
+  Make 6 almost-plain variants and only 2 detailed accent tiles.
+- WALLS: modular. Each wall block covers exactly ONE floor tile edge (48 px along the diagonal),
+  so blocks snap together end to end. Give two directions: a block running up-right (/) and a block running down-right (\),
+  plus one outer corner and one inner corner. Same height (40 px front face) for every block.
 ```
 
 ## Per-request lines (이 부분만 바꿔서)
@@ -175,9 +182,9 @@ frame 1 faint ember glow, frames 2-3 small flames, frames 4-5 full flames (max 2
 [MAP SPEC]
 ```
 
-## 1장 — 박 넝쿨 길
+## 1장 — 박 넝쿨 길 (v2: 어두운 밤 하늘 버전)
 ```
-Chapter: giant gourd vine climbing into the sky, thick green vines as walkways, white clouds below, morning light.
+Chapter: giant gourd vine climbing into the night sky, thick dark-green vines as walkways, grey-violet clouds below under faint moonlight, small glowing white gourd flowers as the only bright accents.
 ```
 - 바닥: `floor tile sheet: woven vine platform variants, leafy variants, vine knot tiles, platform-edge tiles with a drop below`
 - 벽·경계: `edge sheet: vine railing pieces, cloud bank blocks seen from the side, hanging leaves`
@@ -219,3 +226,15 @@ Chapter: the western flower garden between life and death, glowing flowers of ma
 - 벽: `wall sheet: low flowering hedge blocks, white stone fence`
 - 소품: `prop sheet: flower of life (glowing), flower of death (withered black), stone lantern, old willow tree (2 footprints), the flower-keeper's bench`
 - 함정: `hazard sheet: flower blooming in 4 frames, and the same flower withering in 4 frames`
+
+## 다시 요청 (2026-12-05 확인 결과)
+- 프롤로그 벽: 위 MAP SPEC 의 WALLS 줄대로 모듈형으로
+```
+Chapter: burning Jeju village. Make a wall sheet: black basalt stone wall (batdam) modules — 4 blocks running up-right (/), 4 blocks running down-right (\\), 2 outer corners, 2 inner corners, 2 broken low blocks. Every block covers exactly one floor tile edge and has the same 40 px front face.
+[MAP SPEC]
+```
+- 1장 바닥: 단순하게
+```
+Chapter: giant gourd vine in the night sky. Make a floor tile sheet: 6 almost-plain dark woven-vine diamonds with very soft texture, 2 accent tiles with a small leaf, 4 edge tiles with short vines hanging into dark clouds.
+[MAP SPEC]
+```
