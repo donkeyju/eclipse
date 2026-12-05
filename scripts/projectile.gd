@@ -15,6 +15,8 @@ var element := ""
 var explode_radius := 0.0   # 0보다 크면 맞을 때 범위 폭발
 var life := 3.0
 var trail_t := 0.0
+var pierce := 0             # 꿰뚫을 수 있는 적 수 (0 = 첫 적에서 멈춤)
+var hit_list := []
 
 
 func setup(_main, pos: Vector2, _vel: Vector2, dmg: float, _team: String, _element: String) -> void:
@@ -29,14 +31,26 @@ func setup(_main, pos: Vector2, _vel: Vector2, dmg: float, _team: String, _eleme
 func _process(delta: float) -> void:
 	position += vel * delta
 	life -= delta
-	if life <= 0.0 or not main.ARENA.grow(-2).has_point(position):
+	# 방 밖, 또는 벽·소품(엄폐물)에 닿으면 멈춤. 낭떠러지 위는 날아서 지나감
+	if life <= 0.0 or not main.ARENA.grow(-2).has_point(position) or main.room_map.char_at(main.room_map.cell_of(position)) in ["#", "t", "T", "d", "h", "f", "w", "s", "G", "M"]:
 		_hit()
 		return
 	if team == "player":
+		for b in get_tree().get_nodes_in_group("breakables"):
+			if position.distance_to(b.position) < radius + b.radius:
+				b.hit()
+				_hit()
+				return
 		for e in get_tree().get_nodes_in_group("enemies"):
+			if e in hit_list:
+				continue
 			if position.distance_to(e.position) < radius + e.radius:
 				if explode_radius <= 0.0:
-					e.take_hit(damage, element, vel.normalized() * 80.0)
+					main.player.strike(e, damage, element, vel.normalized() * (160.0 if element == "water" else 80.0))
+				hit_list.append(e)
+				if pierce > 0 and explode_radius <= 0.0:
+					pierce -= 1
+					continue
 				_hit()
 				return
 	else:
@@ -73,6 +87,14 @@ func _draw() -> void:
 	if team == "player" and element == "fire":
 		draw_circle(lift, 4.0, Color("ff6a2a"))
 		draw_circle(lift, 2.0, Color("fff0a0"))
+	elif team == "player":
+		# 월광 표창(흰 초승달) / 물살 화살(파란 물방울) — 날아가는 방향으로 길쭉하게
+		var sd: Vector2 = main.floor_dir_to_screen(vel).normalized()
+		var col := Color("bfe0ff") if element == "water" else Color("eef0ff")
+		var core := Color("3fa9ff") if element == "water" else Color("9fb0ff")
+		draw_line(lift - sd * 7.0, lift + sd * 4.0, Color(col, 0.35), 4.0)
+		draw_line(lift - sd * 4.0, lift + sd * 4.0, core, 2.0)
+		draw_circle(lift + sd * 3.0, 2.0, col)
 	else:
 		# 적 탄: 보라색 네모 (픽셀 느낌)
 		draw_rect(Rect2(lift + Vector2(-2, -2), Vector2(4, 4)), Color("c050ff"))

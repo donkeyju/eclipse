@@ -81,6 +81,10 @@ func _process(delta: float) -> void:
 			if hp <= 0.0:
 				return
 
+	var prev_pos := position
+	# 불씨 바닥 위에 있으면 적도 불이 붙음
+	if kind != "boss" and main.room_map.is_hazard(position) and burn <= 0.0:
+		burn = 1.0
 	# 넉백(밀려남)
 	position += knock_vel * delta
 	knock_vel = knock_vel.move_toward(Vector2.ZERO, 700.0 * delta)
@@ -109,6 +113,7 @@ func _process(delta: float) -> void:
 			position += d.normalized() * (min_d - d.length()) * 0.5
 
 	position = main.clamp_to_arena(position, radius)
+	position = main.room_map.resolve(prev_pos, position, radius * 0.7)
 	z_index = int(position.x + position.y)
 
 	# 몸통 박치기 피해
@@ -205,7 +210,7 @@ func _shoot(dir: Vector2, spd: float) -> void:
 
 # ===== 맞았을 때 =====
 # element: "fire"/"lightning"/"water" 또는 "" (원소 없음)
-func take_hit(dmg: float, element: String, knock: Vector2, show_text: bool = true) -> void:
+func take_hit(dmg: float, element: String, knock: Vector2, show_text: bool = true, crit: bool = false) -> void:
 	if hp <= 0.0:
 		return
 	var reaction := ""
@@ -221,7 +226,12 @@ func take_hit(dmg: float, element: String, knock: Vector2, show_text: bool = tru
 	knock_vel += knock * (0.25 if kind == "boss" else 1.0)
 	if show_text:
 		var col: Color = Color.WHITE if element == "" else GameData.ELEMENTS[element]["color"]
-		main.spawn_effect("text", position, {"text": str(int(dmg)), "color": col})
+		if crit:
+			main.spawn_effect("text", position, {"text": str(int(dmg)) + "!", "color": Color("ffd23a"), "crit": true})
+		else:
+			main.spawn_effect("text", position, {"text": str(int(dmg)), "color": col, "big": dmg >= 15.0})
+		# 맞은 자리에 불꽃 튀기 (원소 색)
+		main.spawn_effect("spark", position, {"color": col if not crit else Color("ffd23a"), "big": crit or dmg >= 15.0})
 	else:
 		main.spawn_effect("text", position, {"text": str(int(dmg)), "color": Color("ff9b3d"), "small": true})
 	if reaction != "":
@@ -270,6 +280,19 @@ func _apply_element(el: String, dmg: float) -> Array:
 func die() -> void:
 	remove_from_group("enemies")
 	main.spawn_effect("burst", position, {"radius": radius + 6, "color": Color("ffffff")})
+	main.spawn_effect("spark", position, {"color": Color("ffffff"), "big": true})
+	# 엽전 떨어뜨림 (보스는 많이)
+	if kind == "boss":
+		main.drop_coins(position, 25)
+	elif randf() < 0.45:
+		main.drop_coins(position, randi_range(1, 2))
+	# 불씨 터짐 강화: 쓰러진 자리에서 폭발
+	var hk: int = main.player.lv("heat_kill")
+	if hk > 0:
+		main.spawn_effect("burst", position, {"radius": 26.0, "color": Color("ff7a2a")})
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if e != self and e.position.distance_to(position) < 26.0 + e.radius:
+				e.call_deferred("take_hit", 10.0 * hk * main.player.power, "", (e.position - position).normalized() * 140.0)
 	main.on_enemy_killed(self)
 	queue_free()
 

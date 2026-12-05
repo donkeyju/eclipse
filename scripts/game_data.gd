@@ -11,71 +11,80 @@
 # ---------------------------------------------------------------
 extends Node
 
-# ===== 1) 원소 정보 =====
-# 키(이름표) -> 정보 묶음(딕셔너리)
+# ===== 1) 원소 정보 (v0.5: 원소 = 신이 빌려주는 힘) =====
 const ELEMENTS := {
-	"fire": {
-		"name": "불",
-		"color": Color("ff6a2a"),
-		"skill": "화염구",
-		"desc": "앞으로 불덩이를 던져 폭발.\n맞은 적은 [화상] (지속 피해)",
-		"cooldown": 1.2,
-	},
-	"lightning": {
-		"name": "번개",
-		"color": Color("ffe14d"),
-		"skill": "연쇄 번개",
-		"desc": "가까운 적들에게 번개가 튕김.\n맞은 적은 [대전] 상태",
-		"cooldown": 2.0,
-	},
-	"water": {
-		"name": "물",
-		"color": Color("3fa9ff"),
-		"skill": "물결",
-		"desc": "주변으로 물결을 퍼뜨려 밀쳐냄.\n맞은 적은 [젖음] (느려짐)",
-		"cooldown": 3.0,
-	},
+	"fire": {"name": "불", "god": "해의 정령", "color": Color("ff6a2a"),
+		"branches": ["화염", "햇빛", "폭염"]},
+	"lightning": {"name": "번개", "god": "천지왕", "color": Color("ffe14d"),
+		"branches": ["뇌전", "천둥", "질풍"]},
+	"water": {"name": "물", "god": "총명부인", "color": Color("3fa9ff"),
+		"branches": ["물결", "안개", "샘"]},
 }
 
-# ===== 2) 조합 스킬 표 =====
-# 원소 두 개를 가지면 R 키로 쓰는 강력한 스킬이 열립니다.
-# 키는 두 원소 이름을 알파벳 순서로 "+"로 이은 것입니다. (combo_key 함수 참고)
-const COMBOS := {
-	"fire+lightning": {
-		"name": "플라즈마 폭풍",
-		"desc": "하늘에서 불벼락이 연속으로 떨어짐",
-		"color": Color("ff9b3d"),
-	},
-	"fire+water": {
-		"name": "증기 폭발",
-		"desc": "뜨거운 증기 구름이 적을 계속 태움",
-		"color": Color("d9e8f0"),
-	},
-	"lightning+water": {
-		"name": "뇌전 해일",
-		"desc": "전기 파도가 퍼지며 적을 기절시킴",
-		"color": Color("7ff0ff"),
-	},
+# ===== 2) 원소 강화(축복) 목록 =====
+# 대부분은 "평타(기본 공격)를 바꾸는 효과". Q·E·대시를 바꾸는 것은 원소마다 몇 개만.
+#   slot : attack(평타) / q(평타 스킬) / e(발사 스킬) / dash(대시) / passive(항상)
+#   desc 의 %d 에는 "레벨 x per" 값이 들어감
+const BOONS := {
+	# --- 불 (해의 정령) ---
+	"fire_slash":   {"el": "fire", "branch": "화염", "slot": "attack", "max": 5, "per": 4,
+		"name": "불타는 베기", "desc": "평타가 불 속성 (화상)\n화상 피해 +%d"},
+	"fire_ball":    {"el": "fire", "branch": "화염", "slot": "e", "max": 5, "per": 30,
+		"name": "화염구", "desc": "E가 터지는 화염구로 바뀜\n폭발 피해 +%d%%"},
+	"sun_edge":     {"el": "fire", "branch": "햇빛", "slot": "attack", "max": 5, "per": 20,
+		"name": "햇살 칼날", "desc": "평타 범위 +%d%%"},
+	"sunrise":      {"el": "fire", "branch": "햇빛", "slot": "q", "max": 5, "per": 14,
+		"name": "해돋이 회전", "desc": "Q 회전 베기 뒤 햇살 4줄기\n(관통 피해 %d)"},
+	"sun_crit":     {"el": "fire", "branch": "햇빛", "slot": "passive", "max": 5, "per": 8,
+		"name": "한낮의 눈부심", "desc": "치명타 확률 +%d%%"},
+	"heat_blow":    {"el": "fire", "branch": "폭염", "slot": "attack", "max": 5, "per": 12,
+		"name": "열풍 강타", "desc": "3타째에 작은 폭발\n(피해 %d)"},
+	"heat_kill":    {"el": "fire", "branch": "폭염", "slot": "passive", "max": 5, "per": 10,
+		"name": "불씨 터짐", "desc": "적을 쓰러뜨리면 폭발\n(피해 %d)"},
+	"flame_dash":   {"el": "fire", "branch": "폭염", "slot": "dash", "max": 5, "per": 6,
+		"name": "불꽃 걸음", "desc": "대시 지난 자리에 불길\n(화상 피해 %d)"},
+	# --- 번개 (천지왕) ---
+	"chain_slash":  {"el": "lightning", "branch": "뇌전", "slot": "attack", "max": 5, "per": 1,
+		"name": "번개 튀는 베기", "desc": "평타가 근처 적 %d명에게 번개로 튐"},
+	"bolt_spear":   {"el": "lightning", "branch": "뇌전", "slot": "e", "max": 5, "per": 1,
+		"name": "번개 창", "desc": "E가 연쇄 번개로 바뀜\n튕김 +%d"},
+	"thunder_hit":  {"el": "lightning", "branch": "천둥", "slot": "attack", "max": 5, "per": 10,
+		"name": "천둥 일격", "desc": "3타째 베기에 낙뢰\n(피해 %d)"},
+	"thunder_spin": {"el": "lightning", "branch": "천둥", "slot": "q", "max": 5, "per": 6,
+		"name": "천둥 회전", "desc": "Q 회전 베기에 충격파\n(기절 0.%d초)"},
+	"gale_speed":   {"el": "lightning", "branch": "질풍", "slot": "attack", "max": 5, "per": 15,
+		"name": "질풍 연타", "desc": "평타 속도 +%d%%"},
+	"bolt_dash":    {"el": "lightning", "branch": "질풍", "slot": "dash", "max": 5, "per": 8,
+		"name": "번개 걸음", "desc": "대시로 지나간 적 감전\n(피해 %d)"},
+	# --- 물 (총명부인) ---
+	"whirl_spin":   {"el": "water", "branch": "물결", "slot": "q", "max": 5, "per": 20,
+		"name": "소용돌이 회전", "desc": "Q 회전 베기가 적을 끌어당기고 적심\n범위 +%d%%"},
+	"wave_slash":   {"el": "water", "branch": "물결", "slot": "attack", "max": 5, "per": 40,
+		"name": "파도 베기", "desc": "평타가 물 속성 (젖음)\n넉백 +%d%%"},
+	"water_arrow":  {"el": "water", "branch": "물결", "slot": "e", "max": 5, "per": 25,
+		"name": "물살 화살", "desc": "E가 꿰뚫는 물살로 바뀜\n피해 +%d%%"},
+	"mist_step":    {"el": "water", "branch": "안개", "slot": "dash", "max": 5, "per": 7,
+		"name": "물안개 걸음", "desc": "대시 끝에 물결\n(물 피해 %d)"},
+	"moon_shield":  {"el": "water", "branch": "안개", "slot": "passive", "max": 5, "per": 1,
+		"name": "달빛 보호막", "desc": "방마다 피해를 막는 보호막\n(Lv1·3·5 에서 1·2·3번)"},
+	"spring_heal":  {"el": "water", "branch": "샘", "slot": "passive", "max": 5, "per": 8,
+		"name": "생명의 샘", "desc": "방을 깰 때 체력 %d 회복"},
+	"spring_slash": {"el": "water", "branch": "샘", "slot": "attack", "max": 5, "per": 25,
+		"name": "샘물 베기", "desc": "젖은 적에게 평타 피해 +%d%%"},
 }
-const COMBO_COOLDOWN := 8.0
 
-# ===== 2-2) 신의 축복 (v0.4, 1차 5명) =====
-# 방 보상에서 고르는 "패시브 능력". 같은 축복을 또 고르면 레벨이 오름.
-# 나중에 신 9명 + 태초의 신 마고할미까지 늘릴 예정.
-const BLESSINGS := {
-	"cheonji": {"god": "천지왕", "name": "천둥 일격", "color": Color("ffe14d"),
-		"desc": "3타째 베기에 낙뢰가 떨어짐\n(번개 피해 %d)", "per_level": 10},
-	"chongmyeong": {"god": "총명부인", "name": "물안개 걸음", "color": Color("3fa9ff"),
-		"desc": "대시가 끝난 자리에 물결\n(물 피해 %d, 젖음)", "per_level": 7},
-	"sun": {"god": "해의 정령", "name": "햇살 칼날", "color": Color("ff6a2a"),
-		"desc": "기본 공격이 불 속성\n(화상, 공격력 +%d%%)", "per_level": 10},
-	"moon": {"god": "달의 정령", "name": "달빛 보호막", "color": Color("c8d8ff"),
-		"desc": "방마다 피해를 %d번 막아 줌", "per_level": 1},
-	"samseung": {"god": "삼승할망", "name": "생명의 손길", "color": Color("60e080"),
-		"desc": "방을 깰 때마다 체력 %d 회복", "per_level": 8},
+# ===== 3) 궁극기 (R) =====
+# 서로 다른 원소의 스킬 두 개를 각각 Lv5(최대)까지 올리면, 보상 3칸 중 하나로 나옴. 한 판에 하나만.
+const ULT_NEED := 5
+const ULT_MIN_STAGE := 3   # 궁극기는 스테이지 3부터 열림 (스테이지 3~4쯤 완성되도록)
+const ULTIMATES := {
+	"fire+lightning": {"name": "천벌의 화살", "desc": "하늘에서 불벼락 화살이 연달아 꽂힘", "color": Color("ff9b3d")},
+	"fire+water":     {"name": "일월식", "desc": "해를 가리는 뜨거운 구름, 안의 적은 계속 탐", "color": Color("d9c8f0")},
+	"lightning+water": {"name": "뇌우", "desc": "전기 비가 퍼지며 적을 기절시킴", "color": Color("7ff0ff")},
 }
+const ULT_COOLDOWN := 9.0
 
-# 두 원소로 조합표의 키를 만들어 줍니다. 순서가 달라도 같은 키가 나오게 정렬합니다.
+# 두 원소로 궁극기 표의 키를 만들어 줍니다. 순서가 달라도 같은 키가 나오게 정렬합니다.
 func combo_key(a: String, b: String) -> String:
 	var pair := [a, b]
 	pair.sort()
@@ -87,6 +96,7 @@ var small_font: Font
 
 # 게임 기본 속도 (히트스톱이 끝나면 이 값으로 돌아감. 테스트할 때만 바꿈)
 var base_time_scale := 1.0
+var dev_mode := false        # 개발자 모드 (?dev=1 / --dev / F12)
 
 # 마우스로 조준 중인지 (터치/키보드만 쓰면 false → 이동 방향으로 조준)
 var mouse_aim := false
@@ -110,9 +120,9 @@ func _setup_input() -> void:
 	_add_keys("attack", [KEY_J])
 	_add_mouse("attack", MOUSE_BUTTON_LEFT)
 	_add_keys("dash", [KEY_SPACE, KEY_SHIFT])
-	_add_keys("skill_1", [KEY_Q, KEY_K])
-	_add_mouse("skill_1", MOUSE_BUTTON_RIGHT)
-	_add_keys("skill_2", [KEY_E, KEY_L])
+	_add_keys("skill_1", [KEY_Q, KEY_K])          # Q: 평타 스킬
+	_add_keys("skill_2", [KEY_E, KEY_L])          # E: 발사 스킬
+	_add_mouse("skill_2", MOUSE_BUTTON_RIGHT)
 	_add_keys("combo", [KEY_R, KEY_I])
 
 
@@ -157,8 +167,9 @@ const SHOP_ITEMS_EXAMPLE := [
 ]
 
 
-func bm_reward_run_end(rooms_cleared: int, victory: bool) -> int:
-	var earned := rooms_cleared * 10 + (50 if victory else 0)
+func bm_reward_run_end(rooms_cleared: int, victory: bool, coins_left: int = 0) -> int:
+	# 남은 엽전 5개 = 영혼석 1개
+	var earned := rooms_cleared * 8 + (50 if victory else 0) + int(coins_left / 5)
 	soul_gems += earned
 	save_game()
 	return earned
@@ -186,9 +197,9 @@ var owned_decor := []          # 산 장식 id 목록 (산 것은 자동 장착)
 const BAKSI_TREE := {
 	"hp":    {"name": "튼튼한 뿌리", "desc": "최대 체력 +10", "max": 5, "cost": 1},
 	"power": {"name": "날 선 줄기", "desc": "공격력 +5%", "max": 5, "cost": 1},
-	"dash":  {"name": "가벼운 잎", "desc": "대시 쿨타임 -8%", "max": 3, "cost": 1},
-	"bloom": {"name": "꽃피는 가지", "desc": "방 클리어 때 체력 +4", "max": 3, "cost": 1},
-	"life":  {"name": "열매 하나", "desc": "시작할 때 목숨 +1", "max": 1, "cost": 3},
+	"dash":  {"name": "가벼운 잎", "desc": "대시 쿨타임 -8%", "max": 5, "cost": 1},
+	"bloom": {"name": "꽃피는 가지", "desc": "방 클리어 때 체력 +4", "max": 5, "cost": 1},
+	"coin":  {"name": "열매 주머니", "desc": "시작 엽전 +15", "max": 5, "cost": 1},
 }
 
 # 무기: 신물 조각을 모으면 열림. (그림은 아직 검 하나 → 창도 검 그림으로 보임)

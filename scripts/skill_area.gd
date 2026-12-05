@@ -48,6 +48,17 @@ func setup_cloud(_main, pos: Vector2, r: float, dmg_per_tick: float, duration: f
 	main.spawn_effect("burst", pos, {"radius": r, "color": Color("ffffff")})
 
 
+# 불꽃 걸음: 대시 지나간 자리에 작은 불길 (적에게 화상)
+func setup_embers(_main, pos: Vector2, r: float, dmg_per_tick: float, duration: float) -> void:
+	main = _main
+	kind = "embers"
+	position = pos
+	radius = r
+	tick_damage = dmg_per_tick
+	life = duration
+	max_life = duration
+
+
 func setup_tide(_main, pos: Vector2, max_r: float, dmg: float) -> void:
 	main = _main
 	kind = "tide"
@@ -91,6 +102,12 @@ func _process(delta: float) -> void:
 					e.take_hit(tick_damage, "", Vector2.ZERO, false)
 					if is_instance_valid(e) and e.hp > 0.0:
 						e.wet = max(e.wet, 1.0)   # 증기 속에서는 계속 느려짐
+		"embers":
+			tick -= delta
+			if tick <= 0.0:
+				tick = 0.4
+				for e in _enemies_inside(radius):
+					e.take_hit(tick_damage, "fire", Vector2.ZERO, false)
 		"tide":
 			var cur_r := radius * (1.0 - life / max_life)
 			for e in _enemies_inside(cur_r):
@@ -120,6 +137,11 @@ func _draw() -> void:
 				var p := Vector2(cos(ang), sin(ang) * 0.6) * radius * 0.55
 				draw_circle(p, radius * 0.45, Color(0.9, 0.93, 0.97, a * 0.5))
 			draw_circle(Vector2.ZERO, radius * 0.5, Color(1, 1, 1, a * 0.6))
+		"embers":
+			var a: float = minf(life, 0.5) * 2.0
+			var fl := sin(Time.get_ticks_msec() * 0.02 + position.x) * 1.5
+			draw_circle(Vector2.ZERO, radius, Color(1, 0.45, 0.15, 0.25 * a))
+			draw_circle(Vector2.ZERO, radius * 0.5 + fl * 0.3, Color(1, 0.8, 0.3, 0.4 * a))
 		"tide":
 			var r := radius * t
 			draw_arc(Vector2.ZERO, r, 0, TAU, 48, Color(0.5, 0.95, 1.0, 1.0 - t), 3.0)

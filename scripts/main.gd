@@ -1,15 +1,18 @@
 # main.gd
 # ---------------------------------------------------------------
 # 게임 전체의 진행을 맡는 "관리자" 입니다. (main.tscn 의 맨 위 노드)
-# 한 판(런)의 흐름:
-#   1. 시작 원소 하나 고르기
-#   2. 방 1~4: 적 웨이브를 모두 쓰러뜨리면 → 보상 3개 중 하나 고르기
-#   3. 방 5: 보스 → 이기면 승리
-#   4. 죽으면 게임오버 (광고 부활 BM 스텁 / 다시 하기)
+# 한 판(런)의 흐름 (v0.5):
+#   0. 준비 화면 (박씨 나무 / 장식 / 무기)
+#   1. 시작 원소 강화 하나 고르기
+#   2. 방 1~6: 적 웨이브를 모두 쓰러뜨리면 → 그 방에 걸린 보상을 받음
+#      → 뒤쪽 벽에 문(게이트) 2~3개가 열림. 문 위 아이콘을 보고 다음 방(=다음 보상)을 고름
+#   3. 방 7: 보스 → 이기면 보스 보상(목숨/박씨/신물 조각) 하나 고르고 승리
+#   4. 죽으면 게임오버 (광고 부활 BM 스텁 / 준비 화면으로)
 # ---------------------------------------------------------------
 extends Node2D
 
-const ARENA := Rect2(0, 0, 420, 420)     # 싸우는 공간 (게임 속 "바닥 좌표", 정사각형)
+# 지금 방의 크기 (바닥 좌표). 방마다 바뀜 → const 가 아니라 var
+var ARENA := Rect2(0, 0, 312, 312)
 
 # ===== 아이소메트릭(대각선 시점) =====
 # 게임 계산은 위에서 내려다본 "바닥 좌표"로 하고, 화면에 그릴 때만 마름모 모양으로 비틉니다.
@@ -22,28 +25,34 @@ const ISO_Y := Vector2(-1, 0.5)
 var iso := Transform2D(ISO_X, ISO_Y, Vector2.ZERO)
 var counter := Transform2D(ISO_X, ISO_Y, Vector2.ZERO).affine_inverse()
 var world: Node2D
-const CAMERA_ZOOM := 1.0                  # v0.4: 화면 640x360 + 48픽셀 주인공이라 확대 안 함
-const MAX_ROOMS := 5
+const CAMERA_ZOOM := 1.0
+const MAX_ROOMS := 7          # 방 6개 + 보스 방
 
 # 방마다 나오는 웨이브 목록. 웨이브 하나 = 등장하는 적 종류 목록
 const ROOM_WAVES := [
 	[["slime", "slime", "slime"], ["slime", "slime", "archer"]],
 	[["slime", "slime", "archer", "archer"], ["brute", "slime", "slime"]],
+	[["brute", "archer", "slime", "slime"], ["archer", "archer", "slime", "slime"]],
 	[["brute", "archer", "archer", "slime"], ["brute", "brute", "slime", "slime", "archer"]],
-	[["archer", "archer", "archer", "brute"], ["brute", "brute", "slime", "slime", "slime", "archer"]],
+	[["archer", "archer", "archer", "brute"], ["brute", "brute", "slime", "slime", "slime"]],
+	[["brute", "brute", "archer", "archer"], ["brute", "archer", "archer", "slime", "slime", "slime"]],
 	[["boss"]],
 ]
 
 var player: Player
 var hud: Hud
-var arena: Arena
-var entities: Node2D     # 주인공, 적, 탄을 담는 상자
+var room_map: RoomMap
+var entities: Node2D     # 주인공, 적, 탄, 소품을 담는 상자
 var effects: Node2D      # 효과를 담는 상자
 var room := 0
+var stage := 1   # 지금 몇 번째 스테이지인지 (지금은 1스테이지만 있음)
 var wave := 0
-var state := "start"     # hub(준비 화면) / fight / reward / dead / victory
+var state := "start"     # hub / start / fight / room_reward / gates / shop / boss_reward / dead / victory
 var pending_spawns := 0  # 곧 나타날 예정인 적 수
 var current_rewards: Array = []
+var room_reward: Dictionary = {}   # 지금 방을 깨면 받을 보상 (문을 고를 때 정해짐)
+var shop_seen := false
+var coins := 0                     # 엽전 (한 판 동안만)
 var revive_used := false
 var shake_amount := 0.0
 var camera: Camera2D
@@ -56,11 +65,9 @@ func _ready() -> void:
 	world.transform = iso
 	add_child(world)
 
-	arena = Arena.new()
-	arena.rect = ARENA
-	arena.main = self
-	arena.z_index = -100
-	world.add_child(arena)
+	room_map = RoomMap.new()
+	room_map.z_index = -1000
+	world.add_child(room_map)
 
 	entities = Node2D.new()   # 앞뒤 순서는 각자 z_index 로 정함 (화면 아래쪽일수록 앞)
 	world.add_child(entities)
@@ -77,11 +84,6 @@ func _ready() -> void:
 	camera.zoom = Vector2(CAMERA_ZOOM, CAMERA_ZOOM)
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 8.0
-	# 카메라가 경기장(마름모) 바깥으로 너무 나가지 않게 제한
-	camera.limit_left = int(to_screen(Vector2(ARENA.position.x, ARENA.end.y)).x - 30)
-	camera.limit_right = int(to_screen(Vector2(ARENA.end.x, ARENA.position.y)).x + 30)
-	camera.limit_top = int(to_screen(ARENA.position).y - 60)
-	camera.limit_bottom = int(to_screen(ARENA.end).y + 40)
 	add_child(camera)
 	camera.make_current()
 
@@ -89,42 +91,57 @@ func _ready() -> void:
 	hud.main = self
 	add_child(hud)
 	add_child(TouchControls.new())
+	GameData.dev_mode = GameData.dev_mode or DevMode.wanted()
+	var dev := DevMode.new()   # 개발자 모드 도구 (켜져 있을 때만 F1로 열림)
+	dev.main = self
+	add_child(dev)
 
+	_build_room("plaza")
 	open_hub()
+
+
+# 방 하나를 새로 만듦 (지도 + 카메라 범위)
+func _build_room(layout: String) -> void:
+	_clear_room()
+	room_map.build(self, layout, randi())
+	ARENA = room_map.rect
+	camera.limit_left = int(to_screen(Vector2(ARENA.position.x, ARENA.end.y)).x - 60)
+	camera.limit_right = int(to_screen(Vector2(ARENA.end.x, ARENA.position.y)).x + 60)
+	camera.limit_top = int(to_screen(ARENA.position).y - 90)
+	camera.limit_bottom = int(to_screen(ARENA.end).y + 50)
+	player.position = room_map.start_pos
+	camera.position = to_screen(player.position)
+	camera.reset_smoothing()
 
 
 # ===== 준비 화면 (박씨 나무 / 장식 상점 / 무기) =====
 func open_hub() -> void:
 	get_tree().paused = false
-	_clear_room()
 	hud.hide_end()
 	hud.hide_rewards()
 	state = "hub"
 	player.reset_stats()
-	player.position = ARENA.get_center()
-	camera.position = to_screen(player.position)
-	camera.reset_smoothing()
+	_build_room("market")
 	hud.show_hub()
 
 
 # ===== 한 판 시작 =====
 func start_run() -> void:
 	get_tree().paused = false
-	_clear_room()
 	hud.hide_end()
 	hud.hide_hub()
 	player.reset_stats()
-	player.position = ARENA.get_center()
-	camera.position = to_screen(player.position)
-	camera.reset_smoothing()
 	room = 0
+	coins = 15 * GameData.tree_level("coin")
 	revive_used = false
-	state = "reward"
-	# 첫 보상 = 시작 원소 고르기
+	shop_seen = false
+	_build_room("plaza")
+	state = "start"
+	# 첫 보상 = 시작 강화 고르기 (원소마다 평타 강화 하나씩)
 	current_rewards = []
-	for el in GameData.ELEMENTS.keys():
-		current_rewards.append(_element_reward(el))
-	_open_reward("일식 : ECLIPSE — 시작 원소를 고르세요")
+	for id in ["fire_slash", "chain_slash", "wave_slash"]:
+		current_rewards.append(_boon_card(id, 1))
+	_open_reward("일식 : ECLIPSE — 첫 힘을 빌려줄 신을 고르세요")
 
 
 func _process(delta: float) -> void:
@@ -150,42 +167,53 @@ func _process(delta: float) -> void:
 
 
 # ===== 방 진행 =====
-func _next_room() -> void:
+# 개발자 모드: 지금 방을 건너뛰고 바로 보스 방으로
+func dev_jump_to_boss() -> void:
+	hud.hide_rewards()
+	get_tree().paused = false
+	pending_spawns = 0
+	room = MAX_ROOMS - 1
+	_next_room({})
+
+
+func _next_room(reward: Dictionary) -> void:
 	room += 1
 	wave = 0
-	_clear_room()
-	arena.room = room
-	arena.tile_seed = randi()
-	arena.door_open = false
-	player.position = ARENA.end - Vector2(50, 50)   # 화면 아래쪽 구석에서 시작
-	player.shield = player.bless_level("moon")      # 달빛 보호막은 방마다 다시 채움
-	camera.position = to_screen(player.position)
-	camera.reset_smoothing()
-	state = "fight"
-	if room == MAX_ROOMS:
+	room_reward = reward
+	if room >= MAX_ROOMS:
+		_build_room("boss")
+		state = "fight"
 		hud.show_message("보스 방! 심연의 문지기가 나타났다", Color("ff8090"), 3.0)
-	else:
-		hud.show_message("방 %d" % room, Color.WHITE, 1.5)
+		return
+	if reward.get("type", "") == "shop":
+		_build_room("market")
+		state = "shop"
+		hud.show_message("도깨비 장터 — 엽전으로 물건을 살 수 있어요", Color("ff9060"), 2.0)
+		get_tree().create_timer(0.8, false).timeout.connect(_open_shop)
+		return
+	var layouts: Array = RoomMap.FIGHT_LAYOUTS
+	_build_room(layouts[randi() % layouts.size()])
+	state = "fight"
+	player.shield = 0
+	if player.lv("moon_shield") > 0:
+		player.shield = 1 + int((player.lv("moon_shield") - 1) / 2)   # Lv1·3·5 → 1·2·3번
+	hud.show_message("방 %d / %d — 보상: %s" % [room, MAX_ROOMS - 1, Icons.reward_name(reward)], Color.WHITE, 2.0)
 
 
 func _spawn_wave(list: Array) -> void:
 	for kind in list:
-		var pos := Vector2.ZERO
-		# 주인공과 너무 가깝지 않은 곳을 고름
-		for tries in 20:
-			pos = Vector2(randf_range(ARENA.position.x + 20, ARENA.end.x - 20), randf_range(ARENA.position.y + 20, ARENA.end.y - 20))
-			var dist := pos.distance_to(player.position)
-			if dist > 90.0 and dist < 230.0:   # 너무 가깝지도, 화면 밖으로 너무 멀지도 않게
-				break
+		var pos := room_map.random_free_spot(player.position, 90.0, 230.0)
 		if kind == "boss":
-			pos = ARENA.position + Vector2(110, 110)   # 화면 위쪽 안쪽
+			pos = room_map.cell_center(Vector2i(4, 4))
 		spawn_effect("spawn", pos, {})
 		pending_spawns += 1
 		# 0.6초 뒤에 진짜 등장 (그 동안 빨간 표시가 보임)
-		get_tree().create_timer(0.6, false).timeout.connect(_finish_spawn.bind(kind, pos))
+		get_tree().create_timer(0.6, false).timeout.connect(_finish_spawn.bind(kind, pos, room))
 
 
-func _finish_spawn(kind: String, pos: Vector2) -> void:
+func _finish_spawn(kind: String, pos: Vector2, for_room: int) -> void:
+	if for_room != room:   # 그 사이 방이 바뀌었으면 무시
+		return
 	pending_spawns -= 1
 	if state != "fight":
 		return
@@ -201,82 +229,129 @@ func spawn_enemy(kind: String, pos: Vector2) -> Enemy:
 
 
 func _room_cleared() -> void:
-	state = "reward"
-	arena.door_open = true
 	if room >= MAX_ROOMS:
-		_victory()
+		_open_boss_reward()
 		return
+	state = "room_reward"
 	hud.show_message("방 클리어!", Color("ffe14d"), 1.5)
-	# 영구 성장(꽃피는 가지) + 삼승할망 축복: 방을 깨면 회복
-	var regen := 4.0 * GameData.tree_level("bloom") + 8.0 * player.bless_level("samseung")
+	# 영구 성장(꽃피는 가지) + 생명의 샘 강화: 방을 깨면 회복
+	var regen := 4.0 * GameData.tree_level("bloom") + 8.0 * player.lv("spring_heal")
 	if regen > 0.0:
 		player.heal(regen)
 		spawn_effect("text", player.position, {"text": "+%d" % int(regen), "color": Color("60e080")})
-	current_rewards = _make_rewards()
-	# 1초 쉬었다가 보상 창
-	get_tree().create_timer(1.0, false).timeout.connect(_open_reward.bind("보상을 하나 고르세요"))
+	get_tree().create_timer(0.8, false).timeout.connect(_give_room_reward)
 
 
-# ===== 보상 =====
-func _blessing_reward(id: String) -> Dictionary:
-	var b: Dictionary = GameData.BLESSINGS[id]
-	var lv: int = player.bless_level(id) + 1
-	var title := "%s의 축복 — %s" % [b["god"], b["name"]]
-	if lv > 1:
-		title += " Lv%d" % lv
-	return {"type": "blessing", "id": id, "color": b["color"], "title": title,
-		"desc": b["desc"] % (b["per_level"] * lv)}
+# 이 방에 걸려 있던 보상을 줌
+func _give_room_reward() -> void:
+	if state != "room_reward":
+		return
+	var r := room_reward
+	match r.get("type", ""):
+		"element":
+			current_rewards = _boon_cards(r["el"])
+			_open_reward("%s의 힘 — 하나를 고르세요" % GameData.ELEMENTS[r["el"]]["god"])
+			return
+		"heal":
+			player.heal(40)
+			hud.show_message("생명의 샘: 체력 40 회복", Color("60e080"))
+		"coins":
+			drop_coins(player.position + Vector2(10, -10), 25)
+			hud.show_message("엽전 꾸러미!", Color("e8b83a"))
+		"baksi":
+			GameData.baksi += 1
+			GameData.save_game()
+			hud.show_message("박씨 한 알을 얻었다 (영구 성장)", Color("c8e070"))
+	_open_gates()
 
 
-func _element_reward(el: String) -> Dictionary:
-	var info: Dictionary = GameData.ELEMENTS[el]
-	return {"type": "element", "id": el, "color": info["color"],
-		"title": "%s 원소 — %s" % [info["name"], info["skill"]], "desc": info["desc"]}
+# 뒤쪽 벽에 문(게이트)을 엶. 문마다 다음 방의 보상이 정해짐
+func _open_gates() -> void:
+	state = "gates"
+	room_map.gates_open = true
+	for gb in room_map.gate_blocks:
+		if is_instance_valid(gb):
+			gb.queue_free()
+	var cells: Array = room_map.gate_cells.duplicate()
+	var rewards := []
+	if room == MAX_ROOMS - 1:
+		rewards = [{"type": "boss"}]
+		cells = [cells[0]]
+	else:
+		var els: Array = GameData.ELEMENTS.keys()
+		els.shuffle()
+		rewards.append({"type": "element", "el": els[0]})   # 하나는 꼭 원소
+		for i in range(1, cells.size()):
+			var roll := randf()
+			if not shop_seen and room >= 2 and roll < 0.3:
+				rewards.append({"type": "shop"})
+				shop_seen = true
+			elif roll < 0.6:
+				rewards.append({"type": "element", "el": els[i % els.size()]})
+			elif roll < 0.75:
+				rewards.append({"type": "heal"})
+			elif roll < 0.9:
+				rewards.append({"type": "coins"})
+			else:
+				rewards.append({"type": "baksi"})
+		rewards.shuffle()
+	for i in cells.size():
+		var g := Gate.new()
+		g.setup(self, room_map.cell_center(cells[i]), rewards[i])
+		entities.add_child(g)
+	hud.show_message("문이 열렸다! 원하는 보상의 문으로 들어가세요", Color("ffe14d"), 2.5)
 
 
-func _make_rewards() -> Array:
+func enter_gate(reward: Dictionary) -> void:
+	if state != "gates":
+		return
+	Sfx.play("pick", 0.0)
+	_next_room(reward)
+
+
+# ===== 보상 카드 =====
+func _boon_card(id: String, add: int) -> Dictionary:
+	var b: Dictionary = GameData.BOONS[id]
+	var el: Dictionary = GameData.ELEMENTS[b["el"]]
+	var cur := player.lv(id)
+	var nxt := mini(cur + add, b["max"])
+	var desc: String = b["desc"]
+	if "%d" in desc:
+		desc = desc % (b["per"] * nxt)
+	var slot_name := {"attack": "평타", "q": "Q 평타 스킬", "e": "E 발사 스킬", "dash": "대시", "passive": "항상"}
+	var title := "%s Lv%d→%d" % [b["name"], cur, nxt]
+	return {"type": "boon", "id": id, "add": nxt - cur, "color": el["color"], "title": title,
+		"desc": "[%s · %s · %s]\n%s" % [el["god"], b["branch"], slot_name[b["slot"]], desc]}
+
+
+func _boon_cards(el: String) -> Array:
 	var pool := []
-	# 원소 칸이 비어 있으면 새 원소 후보 추가
-	if player.slots.size() < 2:
-		for el in GameData.ELEMENTS.keys():
-			if not el in player.slots:
-				var r := _element_reward(el)
-				var other: String = player.slots[0] if player.slots.size() > 0 else ""
-				if other != "":
-					var combo: Dictionary = GameData.COMBOS[GameData.combo_key(other, el)]
-					r["desc"] += "\n\n★조합 해금: " + combo["name"]
-				pool.append(r)
-	# 가진 원소 강화
-	for el in player.slots:
-		var info: Dictionary = GameData.ELEMENTS[el]
-		pool.append({"type": "upgrade", "id": el, "color": info["color"],
-			"title": "%s 강화 (Lv%d→%d)" % [info["skill"], player.levels[el], player.levels[el] + 1],
-			"desc": "피해량 +30%\n범위/튕김 수 증가"})
-	# 신의 축복 (항상 전부 후보에 들어감)
-	for id in GameData.BLESSINGS.keys():
-		pool.append(_blessing_reward(id))
-	pool.append({"type": "heal", "color": Color("60e080"), "title": "생명의 샘", "desc": "체력 40 회복"})
-	pool.append({"type": "maxhp", "color": Color("e06080"), "title": "단단한 심장", "desc": "최대 체력 +20\n(그만큼 회복)"})
-	pool.append({"type": "power", "color": Color("c0c0ff"), "title": "날카로운 칼날", "desc": "모든 공격력 +15%"})
-
+	for id in GameData.BOONS.keys():
+		if GameData.BOONS[id]["el"] == el and player.lv(id) < GameData.BOONS[id]["max"]:
+			pool.append(id)
 	pool.shuffle()
-	var picks := pool.slice(0, 3)
-	# 선택의 무게: 가끔 한 칸이 "목숨 +1" 로 바뀜 → 원소·축복을 포기하고 목숨을 챙길지 고민
-	if randf() < 0.4:
-		picks[2] = {"type": "life", "color": Color("ffd0e0"), "title": "삼승할망의 실타래",
-			"desc": "목숨 +1\n(쓰러지면 한 번 다시 일어남)\n\n대신 다른 보상은 포기"}
-	# 원소 칸이 비었는데 새 원소가 하나도 안 뽑혔으면, 하나는 꼭 넣어 줌
-	if player.slots.size() < 2:
-		var has_element := false
-		for r in picks:
-			if r["type"] == "element":
-				has_element = true
-		if not has_element:
-			for r in pool:
-				if r["type"] == "element":
-					picks[0] = r
-					break
-	return picks
+	var cards := []
+	for id in pool.slice(0, 3):
+		cards.append(_boon_card(id, 1))
+	# 궁극기: 서로 다른 원소 스킬 두 개가 Lv5면 한 칸이 궁극기로 바뀜
+	var key := player.ult_ready_key()
+	if player.ult == "" and key != "" and el in key.split("+") and stage >= GameData.ULT_MIN_STAGE:
+		var u: Dictionary = GameData.ULTIMATES[key]
+		var card := {"type": "ult", "id": key, "color": u["color"], "title": "궁극기 [R] " + u["name"], "desc": u["desc"]}
+		if cards.size() >= 3:
+			cards[2] = card
+		else:
+			cards.append(card)
+	elif player.ult != "" and el in player.ult.split("+") and player.ult_level < 5 and randf() < 0.4:
+		var u2: Dictionary = GameData.ULTIMATES[player.ult]
+		var up := {"type": "ult_up", "id": player.ult, "color": u2["color"], "title": "%s 강화 Lv%d→%d" % [u2["name"], player.ult_level, player.ult_level + 1], "desc": "궁극기 피해 +30%\n쿨타임 -10%"}
+		if cards.size() >= 3:
+			cards[2] = up
+		else:
+			cards.append(up)
+	if cards.is_empty():
+		cards.append({"type": "heal", "color": Color("60e080"), "title": "생명의 샘", "desc": "모든 스킬이 최대!\n체력 40 회복"})
+	return cards
 
 
 func _open_reward(title: String) -> void:
@@ -290,32 +365,93 @@ func _open_reward(title: String) -> void:
 
 func choose_reward(index: int) -> void:
 	var r: Dictionary = current_rewards[index]
+	if r["type"] == "shop_item":
+		if coins < r["price"]:
+			hud.show_message("엽전이 모자라요", Color("ff8080"))
+			return
+		coins -= r["price"]
 	Sfx.play("pick", 0.0)
-	match r["type"]:
-		"element":
-			player.slots.append(r["id"])
-			player.levels[r["id"]] = 1
-			if player.has_combo():
-				var combo: Dictionary = GameData.COMBOS[GameData.combo_key(player.slots[0], player.slots[1])]
-				hud.show_message("조합 스킬 해금! [R] " + combo["name"], combo["color"], 3.0)
-		"upgrade":
-			player.levels[r["id"]] += 1
-		"heal":
-			player.heal(40)
-		"maxhp":
-			player.max_hp += 20
-			player.heal(20)
-		"power":
-			player.power += 0.15
-		"blessing":
-			player.blessings[r["id"]] = player.bless_level(r["id"]) + 1
-			if r["id"] == "moon":
-				player.shield = player.bless_level("moon")
-		"life":
-			player.lives += 1
+	_apply_reward(r)
 	hud.hide_rewards()
 	get_tree().paused = false
-	_next_room()
+	match state:
+		"start":
+			var els: Array = GameData.ELEMENTS.keys()
+			_next_room({"type": "element", "el": els[randi() % els.size()]})
+		"room_reward", "shop":
+			_open_gates()
+		"boss_reward":
+			_victory()
+
+
+func _apply_reward(r: Dictionary) -> void:
+	match r["type"]:
+		"boon":
+			player.boons[r["id"]] = player.lv(r["id"]) + r["add"]
+			if r["id"] == "moon_shield":
+				player.shield = 1 + int((player.lv("moon_shield") - 1) / 2)
+			var key := player.ult_ready_key()
+			if player.ult == "" and key != "" and stage >= GameData.ULT_MIN_STAGE:
+				hud.show_message("궁극기 조건 달성! 다음 %s 보상에 궁극기가 나와요" % " / ".join(Array(key.split("+")).map(func(e): return GameData.ELEMENTS[e]["god"])), Color("ffe14d"), 3.0)
+		"ult":
+			player.ult = r["id"]
+			player.ult_level = 1
+			hud.show_message("궁극기 해금! [R] " + GameData.ULTIMATES[r["id"]]["name"], GameData.ULTIMATES[r["id"]]["color"], 3.0)
+		"ult_up":
+			player.ult_level += 1
+		"heal":
+			player.heal(40)
+		"shop_item":
+			_apply_reward(r["item"])
+		"life":
+			player.lives += 1
+		"baksi2":
+			GameData.baksi += 2
+			GameData.save_game()
+		"shard":
+			GameData.relic_shards += 1
+			GameData.save_game()
+		"leave":
+			pass
+
+
+# ===== 도깨비 장터 (엽전으로 사기) =====
+func _open_shop() -> void:
+	if state != "shop":
+		return
+	var els: Array = GameData.ELEMENTS.keys()
+	els.shuffle()
+	var boon_pool := []
+	for id in GameData.BOONS.keys():
+		if GameData.BOONS[id]["el"] == els[0] and player.lv(id) < 5:
+			boon_pool.append(id)
+	var items := [{"type": "shop_item", "price": 20, "item": {"type": "heal"}, "color": Color("60e080"),
+		"title": "회복 약주 · 엽전 20", "desc": "체력 40 회복"}]
+	if boon_pool.size() > 0:
+		var card := _boon_card(boon_pool[randi() % boon_pool.size()], 1)
+		items.append({"type": "shop_item", "price": 35, "item": card, "color": card["color"],
+			"title": card["title"] + " · 엽전 35", "desc": card["desc"]})
+	items.append({"type": "leave", "color": Color("909090"), "title": "그냥 나가기", "desc": "아무것도 사지 않음\n(엽전 %d닢 보유)" % coins})
+	current_rewards = items
+	_open_reward("도깨비 장터 — 엽전 %d닢" % coins)
+
+
+# ===== 보스 보상 (목숨 +1 은 여기서만 고를 수 있음) =====
+func _open_boss_reward() -> void:
+	state = "boss_reward"
+	_clear_room_enemies_only()
+	current_rewards = [
+		{"type": "life", "color": Color("ffb0c8"), "title": "삼승할망의 실타래", "desc": "목숨 +1\n(다음 단계에서 쓰러지면 한 번 일어남)"},
+		{"type": "baksi2", "color": Color("c8e070"), "title": "박씨 두 알", "desc": "박씨 +2\n(영구 성장)"},
+		{"type": "shard", "color": Color("ffd25a"), "title": "신물 조각 하나 더", "desc": "신물 조각 +1\n(무기 해금 재료)"},
+	]
+	get_tree().create_timer(1.2, false).timeout.connect(_open_reward.bind("보스를 쓰러뜨렸다! 보상을 하나 고르세요"))
+
+
+func _clear_room_enemies_only() -> void:
+	for e in get_tree().get_nodes_in_group("enemies"):
+		e.remove_from_group("enemies")
+		e.queue_free()
 
 
 # ===== 죽음 / 부활 / 승리 =====
@@ -327,7 +463,7 @@ func on_player_dead() -> void:
 		get_tree().create_timer(0.8, false).timeout.connect(player.use_life)
 		return
 	state = "dead"
-	var earned := GameData.bm_reward_run_end(room - 1, false)
+	var earned := GameData.bm_reward_run_end(room - 1, false, coins)
 	var extra := ""
 	if room >= MAX_ROOMS:    # 보스까지 갔으면 박씨 1개는 줌
 		GameData.baksi += 1
@@ -350,13 +486,12 @@ func revive() -> void:
 
 func _victory() -> void:
 	state = "victory"
-	_clear_room()
-	var earned := GameData.bm_reward_run_end(room, true)
+	var earned := GameData.bm_reward_run_end(room, true, coins)
 	# 단계 클리어 보상: 박씨(영구 성장) 3개 + 신물 조각(무기 해금) 1개
 	GameData.baksi += 3
 	GameData.relic_shards += 1
 	GameData.save_game()
-	hud.show_end("승리! 심연의 문지기를 쓰러뜨렸다\n영혼석 +%d · 박씨 +3 · 신물 조각 +1" % earned, false)
+	hud.show_end("승리! 심연의 문지기를 쓰러뜨렸다\n영혼석 +%d (남은 엽전 포함) · 박씨 +3 · 신물 조각 +1" % earned, false)
 
 
 # ===== 다른 스크립트가 부르는 도우미 함수들 =====
@@ -428,7 +563,7 @@ func on_enemy_killed(enemy) -> void:
 		for e in get_tree().get_nodes_in_group("enemies"):
 			if e != enemy:
 				e.die()
-	# 나중에 처치 보상(돈, 경험치 등)을 넣을 자리
+
 
 
 func get_boss():
@@ -446,3 +581,22 @@ func _clear_room() -> void:
 		child.queue_free()
 	for e in get_tree().get_nodes_in_group("enemies"):
 		e.remove_from_group("enemies")
+	for b in get_tree().get_nodes_in_group("breakables"):
+		b.remove_from_group("breakables")
+
+
+# ===== 엽전 (한 판 안에서 쓰는 돈) =====
+func drop_coins(pos: Vector2, amount: int) -> void:
+	var left := amount
+	while left > 0:
+		var v := 1 if left < 8 else 3      # 많으면 큰 엽전(3닢)으로 나눠서
+		var c := Pickup.new()
+		c.setup(self, pos, v)
+		entities.add_child(c)
+		left -= v
+
+
+func add_coins(v: int) -> void:
+	coins += v
+	Sfx.play("pick", 0.0)
+	spawn_effect("text", player.position, {"text": "+%d" % v, "color": Color("e8b83a"), "lift": 10.0})

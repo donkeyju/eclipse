@@ -8,6 +8,10 @@ var picks := [0, 1, 0, 2, 0]
 var pick_i := 0
 var last_shot := -10.0
 var hub_shot := false
+var ult_cheat := false
+var stuck := 0.0
+var dev_done := false
+var dev_boss := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -23,7 +27,7 @@ func _ready() -> void:
 	GameData.owned_decor = []
 	GameData.unlocked_weapons = ["sword"]
 	GameData.weapon = "sword"
-	print("buy hp ", GameData.buy_tree("hp"), " life ", GameData.buy_tree("life"))
+	print("buy hp ", GameData.buy_tree("hp"), " life ", GameData.buy_tree("coin"))
 	print("decor ", GameData.buy_decor("crescent"), GameData.buy_decor("ribbon"), GameData.buy_decor("robe"))
 	if OS.get_environment("SPEAR") == "1":
 		print("spear ", GameData.try_unlock_weapon("spear"))
@@ -32,6 +36,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	t += delta
 	var p = main.player
+	if int(t * 10) % 50 == 0 and OS.get_environment("DBG") == "1":
+		print("t=%.1f state=%s room=%d pos=%s en=%s" % [t, main.state, main.room, p.position, get_tree().get_nodes_in_group("enemies").map(func(e): return [e.position, e.get("kind")])])
 	if main.state == "hub":
 		if t > 1.0 and not hub_shot:
 			hub_shot = true
@@ -44,17 +50,71 @@ func _process(delta: float) -> void:
 		_shot("reward")
 		return
 	if main.hud.reward_panel.visible and t - last_shot > 0.3:
-		var idx: int = picks[pick_i % picks.size()]
+		var idx: int = mini(picks[pick_i % picks.size()], main.current_rewards.size() - 1)
 		pick_i += 1
-		print("room ", main.room, " pick ", main.current_rewards[idx]["title"])
-		main.choose_reward(min(idx, main.current_rewards.size() - 1))
+		# 궁극기 카드가 있으면 그걸 고름 (테스트용)
+		for i in main.current_rewards.size():
+			if main.current_rewards[i]["type"] == "ult":
+				idx = i
+		print("room ", main.room, " ", main.state, " pick ", main.current_rewards[idx]["title"])
+		main.choose_reward(idx)
+		if main.hud.reward_panel.visible:   # 장터에서 돈이 모자라면 나가기
+			main.choose_reward(main.current_rewards.size() - 1)
+		if OS.get_environment("ULT") == "1" and main.player.boons.size() > 0 and not ult_cheat:
+			ult_cheat = true
+			main.stage = 3   # 궁극기 테스트: 3스테이지라고 가정
+			main.player.boons["fire_ball"] = 5
+			main.player.boons["chain_slash"] = 5
 		return
 	if main.state == "victory" or main.state == "dead":
 		_shot(main.state)
 		print("END state=", main.state, " room=", main.room, " t=", t, " gems=", GameData.soul_gems)
 		get_tree().quit()
 		return
+	for a in ["move_left","move_right","move_up","move_down","attack","skill_1","skill_2","combo","dash"]:
+		Input.action_release(a)
+	if main.state == "gates":
+		# 가장 가까운 문으로 걸어감
+		var best = null
+		for g in main.entities.get_children():
+			if g is Gate and (best == null or g.position.distance_to(p.position) < best.position.distance_to(p.position)):
+				best = g
+		if best != null:
+			_walk_to(p, best.position)
+			stuck += delta
+			if stuck > 5.0:   # 소품에 걸리면 테스트용으로 문 앞으로 옮김
+				p.position = best.position
+		
+		if t - last_shot > 3.0:
+			_shot("gates")
+		return
+	stuck = 0.0
 	if main.state != "fight":
+		return
+	# 개발자 모드 도구 시험 (DEVTEST=1): 첫 방에서 도구를 차례로 눌러 봄
+	if OS.get_environment("DEVTEST") == "1" and main.room == 1 and not dev_done:
+		dev_done = true
+		var dev = null
+		for c in main.get_children():
+			if c is DevMode:
+				dev = c
+		GameData.dev_mode = true
+		dev.toggle()
+		dev._give_money(); dev._unlock_all(); dev._set_lv("fire_ball", 5); dev._set_lv("fire_ball", -1)
+		dev._unlock_ult(); dev._toggle_god(); dev._refresh()
+		print("dev ult=", main.player.ult, " coins=", main.coins, " weapons=", GameData.unlocked_weapons)
+		await get_tree().create_timer(0.5, true, false, true).timeout
+		_shot("devpanel")
+		await RenderingServer.frame_post_draw
+		dev.toggle()
+		dev._clear_room()
+		return
+	if OS.get_environment("DEVTEST") == "1" and main.room == 2 and not dev_boss:
+		dev_boss = true
+		for c in main.get_children():
+			if c is DevMode:
+				c._go_boss()
+		print("dev jump room=", main.room)
 		return
 	if OS.get_environment("MORTAL") != "1":
 		p.hp = p.max_hp  # 테스트용 무적
@@ -63,21 +123,16 @@ func _process(delta: float) -> void:
 		Input.action_release(a)
 	if enemies.size() > 0:
 		var target = enemies[0]
-		var d0: Vector2 = target.position - p.position
-		var d: Vector2 = main.floor_dir_to_screen(d0)   # 화면 기준 방향으로 바꿔서 키 입력
-		if d0.length() > 20:
-			if d.x > 2: Input.action_press("move_right")
-			if d.x < -2: Input.action_press("move_left")
-			if d.y > 2: Input.action_press("move_down")
-			if d.y < -2: Input.action_press("move_up")
+		if (target.position - p.position).length() > 20:
+			_walk_to(p, target.position)
 		Input.action_press("attack")
 		if randf() < 0.05: Input.action_press("skill_1")
-		if randf() < 0.05: Input.action_press("skill_2")
+		if randf() < 0.08: Input.action_press("skill_2")
 		if randf() < 0.02: Input.action_press("combo")
 		if randf() < 0.03: Input.action_press("dash")
 		if t - last_shot > 4.0 and enemies.size() >= 2:
 			_shot("fight")
-	if t > 400:
+	if t > 600:
 		print("TIMEOUT room=", main.room)
 		get_tree().quit()
 
@@ -90,3 +145,42 @@ func _shot(tag: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("/tmp/shots/%02d_%s_room%d.png" % [shots, tag, main.room])
+
+
+# 칸 단위 길찾기(BFS): 벽에 막히지 않게 다음 칸 중심을 목표로 삼음
+func _next_waypoint(from: Vector2, to: Vector2) -> Vector2:
+	var rm = main.room_map
+	var a: Vector2i = rm.cell_of(from)
+	var b: Vector2i = rm.cell_of(to)
+	if a == b:
+		return to
+	var prev := {a: a}
+	var q := [a]
+	while q.size() > 0:
+		var c: Vector2i = q.pop_front()
+		if c == b:
+			break
+		for o in [Vector2i(1,0), Vector2i(-1,0), Vector2i(0,1), Vector2i(0,-1)]:
+			var n: Vector2i = c + o
+			if n.x < 0 or n.y < 0 or n.x >= rm.w or n.y >= rm.h or prev.has(n):
+				continue
+			if rm.blocked_cell(n) and n != b:
+				continue
+			prev[n] = c
+			q.append(n)
+	if not prev.has(b):
+		return to
+	var c2: Vector2i = b
+	while prev[c2] != a:
+		c2 = prev[c2]
+	return rm.cell_center(c2)
+
+
+func _walk_to(p, target: Vector2) -> void:
+	target = _next_waypoint(p.position, target)
+	var d0: Vector2 = target - p.position
+	var d: Vector2 = main.floor_dir_to_screen(d0)
+	if d.x > 2: Input.action_press("move_right")
+	if d.x < -2: Input.action_press("move_left")
+	if d.y > 2: Input.action_press("move_down")
+	if d.y < -2: Input.action_press("move_up")

@@ -70,61 +70,56 @@ func _on_draw() -> void:
 	c.draw_rect(Rect2(8, 7, 100 * p.hp / p.max_hp, 6), Color("e04050"))
 	c.draw_string(GameData.small_font, Vector2(112, 14), "%d/%d" % [int(p.hp), int(p.max_hp)], HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 	# 방 번호 / 영혼석
-	c.draw_string(GameData.font, Vector2(290, 15), "방 %d / %d" % [max(main.room, 1), main.MAX_ROOMS], HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+	c.draw_string(GameData.font, Vector2(290, 15), ("보스 방" if main.room >= main.MAX_ROOMS else "방 %d / %d" % [max(main.room, 1), main.MAX_ROOMS - 1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 	c.draw_string(GameData.small_font, Vector2(560, 14), "영혼석 %d" % GameData.soul_gems, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("b9a0ff"))
 
-	# 목숨 (하트) / 가진 축복 목록 (체력바 아래)
+	# 목숨 (하트) / 엽전
 	for i in p.lives:
 		c.draw_rect(Rect2(8 + i * 9, 18, 7, 6), Color("ffd0e0"))
+	c.draw_string(GameData.small_font, Vector2(470, 14), "엽전 %d" % main.coins, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("e8b83a"))
+	# 가진 원소 강화 목록 (체력바 아래, 원소 색)
 	var by := 38.0
-	for id in p.blessings.keys():
-		var b: Dictionary = GameData.BLESSINGS[id]
-		c.draw_rect(Rect2(8, by - 7, 6, 6), b["color"])
-		c.draw_string(GameData.small_font, Vector2(17, by), "%s Lv%d" % [b["name"], p.blessings[id]], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, b["color"])
+	for id in p.boons.keys():
+		var b: Dictionary = GameData.BOONS[id]
+		var col: Color = GameData.ELEMENTS[b["el"]]["color"]
+		c.draw_rect(Rect2(8, by - 7, 6, 6), col)
+		c.draw_string(GameData.small_font, Vector2(17, by), "%s Lv%d" % [b["name"], p.boons[id]], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col.lightened(0.2))
 		by += 11.0
 	if p.shield > 0:
 		c.draw_string(GameData.small_font, Vector2(8, by), "보호막 %d" % p.shield, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("c8d8ff"))
 
-	# 스킬 칸 (화면 아래 왼쪽)
-	var keys := ["Q", "E"]
-	for i in 2:
-		var pos := Vector2(8 + i * 26, 334)
+	# 스킬 칸 (화면 아래 왼쪽): Q 평타 스킬 / E 발사 스킬 / R 궁극기
+	var e_names := {"moon_blade": "월광 표창", "fire_ball": "화염구", "bolt_spear": "번개 창", "water_arrow": "물살 화살"}
+	var e_cols := {"moon_blade": Color("bfc8ff"), "fire_ball": GameData.ELEMENTS["fire"]["color"], "bolt_spear": GameData.ELEMENTS["lightning"]["color"], "water_arrow": GameData.ELEMENTS["water"]["color"]}
+	var ael: String = p.attack_element()
+	var q_col: Color = Color("dfe8ff") if ael == "" else GameData.ELEMENTS[ael]["color"]
+	var slots_info := [
+		["Q", "저승창 돌진" if GameData.weapon == "spear" else "회전 베기", q_col, p.q_cd / p.Q_COOLDOWN],
+		["E", e_names[p.e_kind()], e_cols[p.e_kind()], p.e_cd / 1.8],
+	]
+	if p.ult != "":
+		var u: Dictionary = GameData.ULTIMATES[p.ult]
+		slots_info.append(["R", "%s Lv%d" % [u["name"], p.ult_level], u["color"], p.ult_cd / GameData.ULT_COOLDOWN])
+	else:
+		slots_info.append(["R", "궁극기 잠김", Color(0.4, 0.4, 0.45), 0.0])
+	for i in slots_info.size():
+		var info: Array = slots_info[i]
+		var pos := Vector2(8 + i * 88, 334)
 		var box := Rect2(pos, Vector2(22, 22))
 		c.draw_rect(box, Color("1a1020"))
-		if i < p.slots.size():
-			var el: String = p.slots[i]
-			var info: Dictionary = GameData.ELEMENTS[el]
-			c.draw_rect(box.grow(-3), info["color"])
-			var cd: float = p.skill_cd.get(el, 0.0)
-			if cd > 0.0:
-				var ratio: float = cd / info["cooldown"]
-				c.draw_rect(Rect2(pos + Vector2(3, 3), Vector2(16, 16 * ratio)), Color(0, 0, 0, 0.65))
-			c.draw_string(GameData.small_font, pos + Vector2(2, -2), "Lv%d" % p.levels.get(el, 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
-		c.draw_string(GameData.small_font, pos + Vector2(8, 20), keys[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
-	# 조합 스킬 칸
-	var cpos := Vector2(62, 334)
-	var cbox := Rect2(cpos, Vector2(22, 22))
-	c.draw_rect(cbox, Color("1a1020"))
-	if p.has_combo():
-		var key := GameData.combo_key(p.slots[0], p.slots[1])
-		var combo: Dictionary = GameData.COMBOS[key]
-		var a: Color = GameData.ELEMENTS[p.slots[0]]["color"]
-		var b: Color = GameData.ELEMENTS[p.slots[1]]["color"]
-		c.draw_rect(Rect2(cpos + Vector2(3, 3), Vector2(8, 16)), a)
-		c.draw_rect(Rect2(cpos + Vector2(11, 3), Vector2(8, 16)), b)
-		if p.combo_cd > 0.0:
-			c.draw_rect(Rect2(cpos + Vector2(3, 3), Vector2(16, 16 * p.combo_cd / GameData.COMBO_COOLDOWN)), Color(0, 0, 0, 0.65))
-		c.draw_string(GameData.small_font, cpos + Vector2(26, 14), combo["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, combo["color"])
-	else:
-		c.draw_string(GameData.small_font, cpos + Vector2(26, 14), "조합 잠김", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.4))
-	c.draw_string(GameData.small_font, cpos + Vector2(8, 20), "R", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
+		c.draw_rect(box.grow(-3), info[2])
+		var ratio := clampf(info[3], 0.0, 1.0)
+		if ratio > 0.0:
+			c.draw_rect(Rect2(pos + Vector2(3, 3), Vector2(16, 16 * ratio)), Color(0, 0, 0, 0.65))
+		c.draw_string(GameData.small_font, pos + Vector2(8, 16), info[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.BLACK)
+		c.draw_string(GameData.small_font, pos + Vector2(26, 15), info[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, info[2].lightened(0.2))
 
 	# 보스 체력바
 	var boss = main.get_boss()
 	if boss != null:
-		c.draw_string(GameData.small_font, Vector2(220, 342), "심연의 문지기", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ff8090"))
-		c.draw_rect(Rect2(220, 346, 200, 7), Color("1a1020"))
-		c.draw_rect(Rect2(221, 347, 198 * boss.hp / boss.max_hp, 5), Color("b03060"))
+		c.draw_string(GameData.small_font, Vector2(300, 324), "심연의 문지기", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ff8090"))
+		c.draw_rect(Rect2(300, 328, 200, 7), Color("1a1020"))
+		c.draw_rect(Rect2(301, 329, 198 * boss.hp / boss.max_hp, 5), Color("b03060"))
 
 
 # ---------- 보상 고르기 창 ----------

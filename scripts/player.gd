@@ -1,11 +1,11 @@
 # player.gd
 # ---------------------------------------------------------------
-# 주인공입니다. (지금은 검을 든 모습. 나중에 무기가 활·창 등으로 바뀔 수 있음)
-#   - 이동: WASD / 방향키
-#   - 공격: J 또는 마우스 왼쪽 (3타 콤보 베기)
-#   - 대시: Space / Shift (대시 중 무적)
-#   - 원소 스킬 1: Q (또는 마우스 오른쪽), 원소 스킬 2: E
-#   - 조합 스킬: R (원소 2개를 가졌을 때만)
+# 주인공 대별왕입니다.
+#   - 이동: WASD / 방향키           - 대시: Space / Shift (대시 중 무적)
+#   - 평타: J 또는 마우스 왼쪽 (3타 콤보) → 원소 강화 대부분이 평타를 바꿈
+#   - Q: 평타 스킬 (무기 기술. 검 = 회전 베기)
+#   - E: 발사 스킬 (기본 = 월광 표창. 원소 강화로 화염구·번개 창·물살 화살로 바뀜)
+#   - R: 궁극기 (두 원소를 각각 3번 이상 모은 뒤 보상에서 골라야 열림)
 # 물리엔진 대신 "거리 계산"으로 충돌을 판단합니다. (초보자가 이해하기 쉬움)
 # ---------------------------------------------------------------
 class_name Player
@@ -15,12 +15,14 @@ const RADIUS := 7.0          # 몸 크기(충돌 반지름)
 const DASH_SPEED := 330.0
 const DASH_TIME := 0.16
 const DASH_COOLDOWN := 0.55
+const Q_COOLDOWN := 3.0
+const BASE_CRIT := 0.05      # 기본 치명타 확률 5%
 
 var main                      # main.gd (게임 관리자)를 가리킴
 var max_hp := 100.0
 var hp := 100.0
 var speed := 120.0
-var power := 1.0              # 공격력 배율 (보상으로 오름)
+var power := 1.0              # 공격력 배율
 var facing := Vector2.RIGHT   # 마지막으로 움직인 방향
 var aim := Vector2.RIGHT      # 공격/스킬을 쏘는 방향
 
@@ -34,17 +36,17 @@ var combo_window := 0.0       # 이 시간 안에 다시 누르면 다음 타격
 var hurt_flash := 0.0
 var walk_time := 0.0
 var dead := false
-
-# 원소 관련
-var slots: Array = []         # 가진 원소 (최대 2개) 예: ["fire", "water"]
-var levels := {}              # 원소별 레벨 예: {"fire": 2}
-var skill_cd := {}            # 원소별 남은 쿨타임
-var combo_cd := 0.0
 var dash_attack_window := 0.0   # 대시 직후 이 시간 안에 공격하면 "대시 공격"
+var hazard_tick := 0.0          # 불씨 바닥 피해 간격
 
-# v0.4: 목숨·축복·무기·영구 성장
-var lives := 0                # 남은 목숨 (0 이면 진짜 게임오버)
-var blessings := {}           # 가진 축복과 레벨 예: {"sun": 1}
+# 원소 강화(축복)와 스킬
+var boons := {}               # 가진 강화와 레벨 예: {"fire_slash": 2}
+var ult := ""                 # 고른 궁극기 키 예: "fire+lightning" ("" = 아직 없음)
+var ult_level := 0
+var q_cd := 0.0
+var e_cd := 0.0
+var ult_cd := 0.0
+var lives := 0                # 남은 목숨 (보스를 깨고 고르는 보상에서만 얻음)
 var shield := 0               # 달빛 보호막 남은 횟수 (방마다 다시 채움)
 var dash_cooldown := DASH_COOLDOWN
 var weapon: Dictionary = GameData.WEAPONS["sword"]
@@ -113,7 +115,7 @@ func reset_stats() -> void:
 	power = 1.0 + 0.05 * GameData.tree_level("power")
 	speed = 120.0
 	dash_cooldown = DASH_COOLDOWN * (1.0 - 0.08 * GameData.tree_level("dash"))
-	lives = GameData.tree_level("life")
+	lives = 0
 	if "crescent" in GameData.owned_decor:
 		max_hp += 15.0
 	if "ribbon" in GameData.owned_decor:
@@ -122,28 +124,67 @@ func reset_stats() -> void:
 		power += 0.08
 	weapon = GameData.WEAPONS[GameData.weapon]
 	hp = max_hp
-	blessings.clear()
+	boons.clear()
+	ult = ""
+	ult_level = 0
+	q_cd = 0.0
+	e_cd = 0.0
+	ult_cd = 0.0
 	shield = 0
 	invuln = 0.0
-	play_anim("idle")
-	slots.clear()
-	levels.clear()
-	skill_cd.clear()
-	combo_cd = 0.0
 	dead = false
+	play_anim("idle")
 
 
-func level_mult(el: String) -> float:
-	# 레벨 1 = 100%, 레벨 2 = 130%, 레벨 3 = 160% ...
-	return 1.0 + 0.3 * (levels.get(el, 1) - 1)
+func lv(id: String) -> int:
+	return boons.get(id, 0)
 
 
-func bless_level(id: String) -> int:
-	return blessings.get(id, 0)
+# 원소를 몇 번 골랐나 (그 원소 강화 레벨의 합) → 궁극기 조건에 씀
+func element_count(el: String) -> int:
+	var n := 0
+	for id in boons.keys():
+		if GameData.BOONS[id]["el"] == el:
+			n += boons[id]
+	return n
 
 
-func has_combo() -> bool:
-	return slots.size() >= 2
+# 평타에 묻는 원소 (나중에 고른 것이 우선)
+# 궁극기를 열 수 있는 원소 짝 (서로 다른 원소의 스킬이 각각 Lv5). 없으면 ""
+func ult_ready_key() -> String:
+	var maxed := []
+	for id in boons.keys():
+		if boons[id] >= GameData.ULT_NEED:
+			var el: String = GameData.BOONS[id]["el"]
+			if not el in maxed:
+				maxed.append(el)
+	if maxed.size() >= 2:
+		return GameData.combo_key(maxed[0], maxed[1])
+	return ""
+
+
+func attack_element() -> String:
+	if lv("fire_slash") > 0: return "fire"
+	if lv("wave_slash") > 0: return "water"
+	return ""
+
+
+# E 발사 스킬이 지금 무엇인지
+func e_kind() -> String:
+	if lv("fire_ball") > 0: return "fire_ball"
+	if lv("bolt_spear") > 0: return "bolt_spear"
+	if lv("water_arrow") > 0: return "water_arrow"
+	return "moon_blade"
+
+
+func crit_chance() -> float:
+	return BASE_CRIT + 0.08 * lv("sun_crit")
+
+
+# 피해 하나를 계산 (치명타 판정 포함). [피해, 치명타인가]
+func roll(dmg: float) -> Array:
+	var crit := randf() < crit_chance()
+	return [dmg * (1.8 if crit else 1.0), crit]
 
 
 func _process(delta: float) -> void:
@@ -158,10 +199,10 @@ func _process(delta: float) -> void:
 	attack_cd = max(attack_cd - delta, 0.0)
 	combo_window = max(combo_window - delta, 0.0)
 	hurt_flash = max(hurt_flash - delta, 0.0)
-	combo_cd = max(combo_cd - delta, 0.0)
 	dash_attack_window = max(dash_attack_window - delta, 0.0)
-	for el in skill_cd.keys():
-		skill_cd[el] = max(skill_cd[el] - delta, 0.0)
+	q_cd = max(q_cd - delta, 0.0)
+	e_cd = max(e_cd - delta, 0.0)
+	ult_cd = max(ult_cd - delta, 0.0)
 
 	# --- 이동 입력 ---
 	var move_screen := Input.get_vector("move_left", "move_right", "move_up", "move_down")
@@ -180,18 +221,27 @@ func _process(delta: float) -> void:
 	else:
 		aim = facing
 
+	var old := position
 	if dash_time > 0.0:
 		dash_time -= delta
 		position += dash_dir * DASH_SPEED * delta
+		_dash_trail(old)
 		if dash_time <= 0.0:
 			dash_attack_window = 0.15
-			_dash_end_blessing()
+			_dash_end()
 		main.spawn_effect("after", position, {"flip": main.floor_dir_to_screen(dash_dir).x > 0})
 	else:
 		position += move * speed * delta
 
-	# 경기장 밖으로 못 나가게
+	# 벽·소품·낭떠러지에 막힘 + 방 밖으로 못 나감
 	position = main.clamp_to_arena(position, RADIUS + 2)
+	position = main.room_map.resolve(old, position, RADIUS)
+
+	# 불씨 바닥: 밟고 있으면 0.5초마다 피해 (대시 중엔 안 받음)
+	hazard_tick = max(hazard_tick - delta, 0.0)
+	if dash_time <= 0.0 and main.room_map.is_hazard(position) and hazard_tick <= 0.0:
+		hazard_tick = 0.5
+		take_damage(7.0, true)
 
 	# --- 행동 입력 ---
 	if Input.is_action_just_pressed("dash") and dash_cd <= 0.0:
@@ -207,12 +257,12 @@ func _process(delta: float) -> void:
 		_dash_attack()
 	elif Input.is_action_pressed("attack") and attack_cd <= 0.0:
 		_melee_attack()
-	if Input.is_action_just_pressed("skill_1") and slots.size() >= 1:
-		cast_element(slots[0])
-	if Input.is_action_just_pressed("skill_2") and slots.size() >= 2:
-		cast_element(slots[1])
+	if Input.is_action_just_pressed("skill_1"):
+		cast_q()
+	if Input.is_action_just_pressed("skill_2"):
+		cast_e()
 	if Input.is_action_just_pressed("combo"):
-		cast_combo()
+		cast_ult()
 
 	# --- 어떤 동작 그림을 보여 줄지 ---
 	if anim_lock <= 0.0:
@@ -225,42 +275,86 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-# ===== 기본 공격: 3타 콤보 베기 =====
+# 한 번의 타격을 적 하나에 넣음 (치명타, 연출 포함)
+func strike(e, dmg: float, element: String, knock: Vector2, can_crit := true) -> void:
+	var r := roll(dmg) if can_crit else [dmg, false]
+	e.take_hit(r[0], element, knock, true, r[1])
+
+
+# 부서지는 것(항아리·상자)도 맞히기
+func _hit_breakables(center: Vector2, reach: float, dir: Vector2, arc_deg: float) -> void:
+	for b in get_tree().get_nodes_in_group("breakables"):
+		var d: Vector2 = b.position - center
+		if d.length() < reach + b.radius and (arc_deg >= 180.0 or absf(dir.angle_to(d)) < deg_to_rad(arc_deg)):
+			b.hit()
+
+
+# ===== 평타: 3타 콤보 베기 (강화가 여기에 많이 붙음) =====
 func _melee_attack() -> void:
 	if combo_window <= 0.0:
 		attack_step = 0
 	var damages := [10.0, 10.0, 18.0]
 	var ranges := [26.0, 26.0, 32.0]
-	var sun := bless_level("sun")
-	var dmg: float = damages[attack_step] * power * weapon["dmg"] * (1.0 + 0.1 * sun)
-	var reach: float = ranges[attack_step] * weapon["reach"]
-	var knock := 110.0 if attack_step < 2 else 240.0
-	var el := "fire" if sun > 0 else ""     # 해의 정령 축복: 베기가 불 속성
+	var range_mult: float = weapon["reach"] * (1.0 + 0.2 * lv("sun_edge"))
+	var dmg: float = damages[attack_step] * power * weapon["dmg"]
+	var reach: float = ranges[attack_step] * range_mult
+	var knock := (110.0 if attack_step < 2 else 240.0) * (1.0 + 0.4 * lv("wave_slash"))
+	var el := attack_element()
+	if el == "fire":
+		dmg += 4.0 * lv("fire_slash") * 0.5
+	var big := attack_step == 2
 	play_anim("attack%d" % (attack_step + 1), true)
 	anim_flip = main.floor_dir_to_screen(aim).x > 0
 
-	# 부채꼴(앞쪽 130도) 안의 적에게 피해
-	var hit_any := false
+	# 부채꼴 안의 적에게 피해
+	var hit_list := []
 	for e in get_tree().get_nodes_in_group("enemies"):
 		var d: Vector2 = e.position - position
-		if d.length() < reach + e.radius and abs(aim.angle_to(d)) < deg_to_rad(weapon["arc"]):
-			e.take_hit(dmg, el, d.normalized() * knock)
-			hit_any = true
-			# 천지왕 축복: 3타째에 맞은 적 위로 낙뢰
-			if attack_step == 2 and bless_level("cheonji") > 0 and is_instance_valid(e):
-				var bolt_dmg: float = 10.0 * bless_level("cheonji") * power
-				main.spawn_effect("bolt", Vector2.ZERO, {"points": [e.position + Vector2(-30, -30), e.position], "color": GameData.ELEMENTS["lightning"]["color"]})
-				e.call_deferred("take_hit", bolt_dmg, "lightning", Vector2.ZERO)
+		if d.length() < reach + e.radius and absf(aim.angle_to(d)) < deg_to_rad(weapon["arc"]):
+			var extra := 1.0
+			if e.wet > 0.0 and lv("spring_slash") > 0:
+				extra += 0.25 * lv("spring_slash")
+			strike(e, dmg * extra, el, d.normalized() * knock)
+			hit_list.append(e)
+	_hit_breakables(position, reach, aim, weapon["arc"])
+	# 번개 튀는 베기: 맞은 적 근처의 다른 적에게 번개
+	if lv("chain_slash") > 0 and hit_list.size() > 0:
+		var from = hit_list[0]
+		var jumps := lv("chain_slash")
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if jumps <= 0:
+				break
+			if e in hit_list or not is_instance_valid(from):
+				continue
+			if e.position.distance_to(from.position) < 70.0:
+				main.spawn_effect("bolt", Vector2.ZERO, {"points": [from.position, e.position], "color": GameData.ELEMENTS["lightning"]["color"]})
+				e.call_deferred("take_hit", 6.0 * power, "lightning", Vector2.ZERO)
+				jumps -= 1
+	# 3타째 특수 효과들
+	if big and hit_list.size() > 0:
+		if lv("thunder_hit") > 0:
+			for e in hit_list:
+				if is_instance_valid(e):
+					main.spawn_effect("bolt", Vector2.ZERO, {"points": [e.position, e.position], "sky": true, "color": GameData.ELEMENTS["lightning"]["color"]})
+					e.call_deferred("take_hit", 10.0 * lv("thunder_hit") * power, "lightning", Vector2.ZERO)
+		if lv("heat_blow") > 0:
+			var c: Vector2 = position + aim * reach * 0.7
+			main.spawn_effect("burst", c, {"radius": 24.0, "color": Color("ff8a3a")})
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if e.position.distance_to(c) < 24.0 + e.radius:
+					e.call_deferred("take_hit", 12.0 * lv("heat_blow") * power, "", (e.position - c).normalized() * 120.0)
 	Sfx.play("swing")
-	if hit_any:
+	if hit_list.size() > 0:
 		# 맞혔을 때만 히트스톱 + 흔들림. 3타째는 더 세게
-		main.hitstop(0.05 if attack_step < 2 else 0.1)
-		main.shake(1.5 if attack_step < 2 else 3.5)
-		Sfx.play("hit" if attack_step < 2 else "heavy")
+		main.hitstop(0.05 if not big else 0.1)
+		main.shake(1.5 if not big else 3.5)
+		Sfx.play("hit" if not big else "heavy")
 
-	main.spawn_effect("slash", position, {"dir": aim, "radius": reach, "big": attack_step == 2})
-	position += aim * 4.0   # 살짝 앞으로 내딛기
-	attack_cd = (0.22 if attack_step < 2 else 0.45) / weapon["speed"]
+	var col: Color = Color.WHITE if el == "" else GameData.ELEMENTS[el]["color"]
+	main.spawn_effect("slash", position, {"dir": aim, "radius": reach, "big": big, "color": col, "flip": attack_step == 1})
+	position = main.room_map.resolve(position, position + aim * 4.0, RADIUS)   # 살짝 앞으로 내딛기
+	var spd: float = weapon["speed"] * (1.0 + 0.15 * lv("gale_speed"))
+	attack_cd = (0.22 if not big else 0.45) / spd
 	combo_window = 0.5
 	attack_step = (attack_step + 1) % 3
 
@@ -271,7 +365,7 @@ func _dash_attack() -> void:
 	dash_attack_window = 0.0
 	var dir := dash_dir
 	var start := position
-	position = main.clamp_to_arena(position + dir * 22.0, RADIUS + 2)
+	position = main.room_map.resolve(position, main.clamp_to_arena(position + dir * 22.0, RADIUS + 2), RADIUS)
 	var hit_any := false
 	for e in get_tree().get_nodes_in_group("enemies"):
 		# 찌르기 선(start → 앞으로 40픽셀)에 가까운 적
@@ -279,8 +373,9 @@ func _dash_attack() -> void:
 		var along := to_e.dot(dir)
 		var side := absf(to_e.cross(dir))
 		if along > -4.0 and along < 44.0 and side < 10.0 + e.radius:
-			e.take_hit(16.0 * power, "", dir * 300.0)
+			strike(e, 16.0 * power, attack_element(), dir * 300.0)
 			hit_any = true
+	_hit_breakables(start + dir * 20.0, 24.0, dir, 180.0)
 	main.spawn_effect("thrust", start, {"dir": dir})
 	play_anim("attack2", true)
 	anim_flip = main.floor_dir_to_screen(dir).x > 0
@@ -292,31 +387,93 @@ func _dash_attack() -> void:
 		Sfx.play("heavy")
 
 
-# ===== 원소 스킬 =====
-func cast_element(el: String) -> void:
-	if skill_cd.get(el, 0.0) > 0.0:
+# ===== Q: 평타 스킬 (무기 기술) =====
+func cast_q() -> void:
+	if q_cd > 0.0:
 		return
-	skill_cd[el] = GameData.ELEMENTS[el]["cooldown"]
-	var m := level_mult(el) * power
-	match el:
-		"fire":
-			# 화염구: 날아가다 부딪히면 폭발
+	q_cd = Q_COOLDOWN
+	var el := attack_element()
+	var col: Color = Color("dfe8ff") if el == "" else GameData.ELEMENTS[el]["color"]
+	if GameData.weapon == "spear":
+		# 저승창: 앞으로 크게 돌진하며 찌르기
+		dash_dir = aim
+		var start := position
+		position = main.room_map.resolve(position, main.clamp_to_arena(position + aim * 60.0, RADIUS + 2), RADIUS)
+		for e in get_tree().get_nodes_in_group("enemies"):
+			var to_e: Vector2 = e.position - start
+			if to_e.dot(aim) > -4.0 and to_e.dot(aim) < 70.0 and absf(to_e.cross(aim)) < 12.0 + e.radius:
+				strike(e, 26.0 * power, el, aim * 320.0)
+		main.spawn_effect("thrust", start, {"dir": aim, "len": 70.0})
+		play_anim("attack2", true)
+	else:
+		# 월광검: 360도 회전 베기
+		var r := 40.0 * (1.0 + 0.2 * lv("sun_edge") + 0.2 * lv("whirl_spin"))
+		if lv("whirl_spin") > 0:
+			el = "water"
+			col = GameData.ELEMENTS["water"]["color"]
+		for e in get_tree().get_nodes_in_group("enemies"):
+			var d: Vector2 = e.position - position
+			if d.length() < r + e.radius:
+				# 소용돌이 회전이면 밖으로 밀지 않고 안으로 끌어당김
+				var kb := d.normalized() * (-160.0 if lv("whirl_spin") > 0 else 260.0)
+				strike(e, 20.0 * power, el, kb)
+				if lv("thunder_spin") > 0:
+					e.stun = max(e.stun, 0.06 * lv("thunder_spin") * 10.0)
+		_hit_breakables(position, r, aim, 180.0)
+		main.spawn_effect("spin", position, {"radius": r, "color": col})
+		if lv("thunder_spin") > 0:
+			main.spawn_effect("ring", position, {"radius": r + 14.0, "color": GameData.ELEMENTS["lightning"]["color"]})
+		play_anim("attack3", true)
+	# 해돋이 회전: 4방향 햇살 (관통)
+	if lv("sunrise") > 0:
+		for i in 4:
+			var dir := aim.rotated(TAU * i / 4.0 + PI / 4.0)
+			_beam(dir, 90.0, 14.0 * lv("sunrise") * power)
+	main.shake(3.0)
+	main.hitstop(0.06)
+	Sfx.play("heavy")
+
+
+func _beam(dir: Vector2, length: float, dmg: float) -> void:
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var to_e: Vector2 = e.position - position
+		if to_e.dot(dir) > 0.0 and to_e.dot(dir) < length and absf(to_e.cross(dir)) < 6.0 + e.radius:
+			e.take_hit(dmg, "fire", dir * 60.0)
+	main.spawn_effect("beam", position, {"dir": dir, "len": length, "color": Color("ffd26a")})
+
+
+# ===== E: 발사 스킬 =====
+func cast_e() -> void:
+	if e_cd > 0.0:
+		return
+	var kind := e_kind()
+	match kind:
+		"fire_ball":
+			e_cd = 1.3
 			var p := Projectile.new()
-			p.setup(main, position + aim * 8.0, aim * 220.0, 14.0 * m, "player", "fire")
-			p.explode_radius = 22.0 + 4.0 * (levels.get(el, 1) - 1)
+			p.setup(main, position + aim * 8.0, aim * 220.0, 14.0 * power * (1.0 + 0.3 * (lv("fire_ball") - 1)), "player", "fire")
+			p.explode_radius = 24.0 + 3.0 * lv("fire_ball")
 			main.add_entity(p)
 			Sfx.play("fire")
-		"lightning":
-			_chain_lightning(12.0 * m, 3 + levels.get(el, 1) - 1)
+		"bolt_spear":
+			e_cd = 1.8
+			_chain_lightning(12.0 * power, 2 + lv("bolt_spear"))
 			Sfx.play("zap")
-		"water":
-			var r: float = 50.0 + 6.0 * (levels.get(el, 1) - 1)
-			for e in get_tree().get_nodes_in_group("enemies"):
-				var d: Vector2 = e.position - position
-				if d.length() < r + e.radius:
-					e.take_hit(8.0 * m, "water", d.normalized() * 160.0)
-			main.spawn_effect("ring", position, {"radius": r, "color": GameData.ELEMENTS["water"]["color"]})
+		"water_arrow":
+			e_cd = 1.4
+			var p := Projectile.new()
+			p.setup(main, position + aim * 8.0, aim * 260.0, 12.0 * power * (1.0 + 0.25 * (lv("water_arrow") - 1)), "player", "water")
+			p.pierce = 3
+			main.add_entity(p)
 			Sfx.play("water")
+		_:
+			# 월광 표창 (원소 없음): 빠르게 날아가 적 하나를 꿰뚫음
+			e_cd = 1.0
+			var p := Projectile.new()
+			p.setup(main, position + aim * 8.0, aim * 280.0, 10.0 * power, "player", "")
+			p.pierce = 1
+			main.add_entity(p)
+			Sfx.play("swing", 0.0)
 
 
 func _chain_lightning(dmg: float, jumps: int) -> void:
@@ -343,67 +500,99 @@ func _chain_lightning(dmg: float, jumps: int) -> void:
 	if hit.is_empty():
 		points.append(position + aim * 60.0)   # 적이 없으면 허공에 번쩍
 	for e in hit:
-		e.take_hit(dmg, "lightning", Vector2.ZERO)
+		strike(e, dmg, "lightning", Vector2.ZERO)
 	main.spawn_effect("bolt", Vector2.ZERO, {"points": points, "color": GameData.ELEMENTS["lightning"]["color"]})
 
 
-# ===== 조합 스킬 (R) =====
-func cast_combo() -> void:
-	if not has_combo():
-		main.hud.show_message("원소를 2개 모으면 조합 스킬이 열려요!")
+# ===== R: 궁극기 =====
+func cast_ult() -> void:
+	if ult == "":
+		main.hud.show_message("[R] 궁극기: 스테이지 %d부터, 서로 다른 원소 스킬 두 개가 Lv5면 열려요" % GameData.ULT_MIN_STAGE)
 		return
-	if combo_cd > 0.0:
+	if ult_cd > 0.0:
 		return
-	combo_cd = GameData.COMBO_COOLDOWN
-	var key := GameData.combo_key(slots[0], slots[1])
-	var m := (level_mult(slots[0]) + level_mult(slots[1])) * 0.5 * power
-	main.hud.show_message(GameData.COMBOS[key]["name"] + "!", GameData.COMBOS[key]["color"])
-	main.shake(4.0)
-	main.hitstop(0.08)
+	ult_cd = GameData.ULT_COOLDOWN * (1.0 - 0.1 * (ult_level - 1))
+	var m := (1.0 + 0.3 * (ult_level - 1)) * power
+	var info: Dictionary = GameData.ULTIMATES[ult]
+	main.hud.show_message(info["name"] + "!", info["color"], 1.5)
+	main.shake(5.0)
+	main.hitstop(0.1)
+	main.spawn_effect("ring", position, {"radius": 60.0, "color": info["color"]})
 	Sfx.play("boom")
-	match key:
+	match ult:
 		"fire+lightning":
-			# 플라즈마 폭풍: 적 위치(없으면 주변 아무데나)에 불벼락 6번
+			# 천벌의 화살: 적 위치(없으면 주변)에 불벼락 화살 8발
 			var enemies := get_tree().get_nodes_in_group("enemies")
-			for i in 6:
+			for i in 8:
 				var target: Vector2
 				if enemies.size() > 0:
 					target = enemies[i % enemies.size()].position + Vector2(randf_range(-6, 6), randf_range(-6, 6))
 				else:
 					target = position + aim * 50.0 + Vector2(randf_range(-40, 40), randf_range(-30, 30))
 				var a := SkillArea.new()
-				a.setup_strike(main, target, 34.0, 30.0 * m, 0.25 + i * 0.12)
+				a.setup_strike(main, target, 34.0, 30.0 * m, 0.25 + i * 0.1)
 				main.add_effect_node(a)
 		"fire+water":
 			var a := SkillArea.new()
-			a.setup_cloud(main, main.clamp_to_arena(position + aim * 50.0, 0), 58.0, 6.0 * m, 4.0, 25.0 * m)
+			a.setup_cloud(main, main.clamp_to_arena(position + aim * 50.0, 0), 62.0, 6.0 * m, 4.0, 25.0 * m)
 			main.add_effect_node(a)
 		"lightning+water":
 			var a := SkillArea.new()
-			a.setup_tide(main, position, 150.0, 28.0 * m)
+			a.setup_tide(main, position, 160.0, 28.0 * m)
 			main.add_effect_node(a)
 
 
+# ===== 대시에 붙는 강화 =====
+func _dash_trail(old: Vector2) -> void:
+	if lv("flame_dash") > 0 and randf() < 0.5:
+		var a := SkillArea.new()
+		a.setup_embers(main, position, 10.0, 6.0 * lv("flame_dash") * power, 1.5)
+		main.add_effect_node(a)
+	if lv("bolt_dash") > 0:
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if e.position.distance_to(position) < 14.0 + e.radius and e.stun <= 0.0:
+				strike(e, 8.0 * lv("bolt_dash") * power, "lightning", Vector2.ZERO)
+				e.stun = 0.3
+
+
+func _dash_end() -> void:
+	var n := lv("mist_step")
+	if n <= 0:
+		return
+	var r := 30.0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var d: Vector2 = e.position - position
+		if d.length() < r + e.radius:
+			strike(e, 7.0 * n * power, "water", d.normalized() * 120.0)
+	main.spawn_effect("ring", position, {"radius": r, "color": GameData.ELEMENTS["water"]["color"]})
+
+
 # ===== 피해 받기 =====
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, from_floor := false) -> void:
 	if invuln > 0.0 or dead:
 		return
-	# 달의 정령 축복: 보호막이 있으면 피해 대신 보호막이 깨짐
-	if shield > 0:
+	# 달빛 보호막이 있으면 피해 대신 보호막이 깨짐
+	if shield > 0 and not from_floor:
 		shield -= 1
 		invuln = 0.6
-		main.spawn_effect("ring", position, {"radius": 16.0, "color": GameData.BLESSINGS["moon"]["color"]})
+		main.spawn_effect("ring", position, {"radius": 16.0, "color": Color("c8d8ff")})
 		main.spawn_effect("text", position, {"text": "막음!", "color": Color("c8d8ff")})
 		Sfx.play("water", 0.0)
 		return
 	hp -= amount
-	play_anim("hit", true)
-	invuln = 0.7
 	hurt_flash = 0.25
-	main.shake(4.0)
-	main.hitstop(0.08)
+	if from_floor:
+		invuln = 0.15
+		main.spawn_effect("text", position, {"text": str(int(amount)), "color": Color("ff9040")})
+		main.shake(1.5)
+	else:
+		invuln = 0.7
+		play_anim("hit", true)
+		main.shake(4.0)
+		main.hitstop(0.08)
+		main.spawn_effect("text", position, {"text": str(int(amount)), "color": Color("ff5050"), "big": true})
+		main.spawn_effect("spark", position, {"color": Color("ff5050")})
 	Sfx.play("hurt", 0.0)
-	main.spawn_effect("text", position, {"text": str(int(amount)), "color": Color("ff5050")})
 	if hp <= 0.0:
 		hp = 0.0
 		dead = true
@@ -421,33 +610,19 @@ func use_life() -> void:
 	anim_lock = 3.0 / ANIMS["down"]["fps"]
 
 
-# 총명부인 축복: 대시가 끝난 자리에 작은 물결
-func _dash_end_blessing() -> void:
-	var lv := bless_level("chongmyeong")
-	if lv <= 0:
-		return
-	var r := 30.0
-	for e in get_tree().get_nodes_in_group("enemies"):
-		var d: Vector2 = e.position - position
-		if d.length() < r + e.radius:
-			e.take_hit(7.0 * lv * power, "water", d.normalized() * 120.0)
-	main.spawn_effect("ring", position, {"radius": r, "color": GameData.ELEMENTS["water"]["color"]})
-
-
 func heal(amount: float) -> void:
 	hp = min(hp + amount, max_hp)
 
 
-# ===== 그리기 =====
 func _draw() -> void:
 	# 은은한 달빛 (어두운 바닥에서도 주인공이 잘 보이게) + 그림자
 	draw_circle(Vector2.ZERO, 26.0, Color(0.55, 0.6, 1.0, 0.07))
 	draw_circle(Vector2.ZERO, 16.0, Color(0.55, 0.6, 1.0, 0.08))
 	draw_circle(Vector2.ZERO, 8.0, Color(0, 0, 0, 0.35))
-	# 원소를 가졌으면 발밑에 작은 원소 점 표시 (바닥에 그림)
-	for i in slots.size():
-		var col: Color = GameData.ELEMENTS[slots[i]]["color"]
-		draw_circle(Vector2(-3 + i * 6, 3).rotated(-0.8), 1.5, col)
+	# 평타에 원소가 묻어 있으면 발밑에 그 색 고리
+	var ael := attack_element()
+	if ael != "":
+		draw_arc(Vector2.ZERO, 10.0, 0, TAU, 16, Color(GameData.ELEMENTS[ael]["color"], 0.5), 1.0)
 	# 여기부터는 똑바로 선 그림 (아이소메트릭 비틀림을 되돌림)
 	# 무적일 때 깜빡임 (쓰러진 동안은 깜빡이지 않음)
 	if not dead and invuln > 0.0 and dash_time <= 0.0 and anim_lock <= 0.0 and int(invuln * 20) % 2 == 0:
