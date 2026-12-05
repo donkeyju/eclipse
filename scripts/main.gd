@@ -9,7 +9,8 @@
 # ---------------------------------------------------------------
 extends Node2D
 
-const ARENA := Rect2(16, 30, 448, 208)   # 싸우는 공간 (x, y, 너비, 높이)
+const ARENA := Rect2(16, 30, 560, 330)   # 싸우는 공간 (x, y, 너비, 높이) — 화면보다 커서 카메라가 따라다님
+const CAMERA_ZOOM := 1.5                  # 1.5배 확대 → 캐릭터가 크게 보임
 const MAX_ROOMS := 5
 
 # 방마다 나오는 웨이브 목록. 웨이브 하나 = 등장하는 적 종류 목록
@@ -33,6 +34,8 @@ var pending_spawns := 0  # 곧 나타날 예정인 적 수
 var current_rewards: Array = []
 var revive_used := false
 var shake_amount := 0.0
+var camera: Camera2D
+var hitstop_end_ms := 0   # 히트스톱이 끝나는 시각 (밀리초)
 
 
 func _ready() -> void:
@@ -51,6 +54,18 @@ func _ready() -> void:
 	player.main = self
 	entities.add_child(player)
 
+	# 카메라: 주인공을 부드럽게 따라감
+	camera = Camera2D.new()
+	camera.zoom = Vector2(CAMERA_ZOOM, CAMERA_ZOOM)
+	camera.position_smoothing_enabled = true
+	camera.position_smoothing_speed = 8.0
+	camera.limit_left = int(ARENA.position.x - 12)
+	camera.limit_top = int(ARENA.position.y - 30)
+	camera.limit_right = int(ARENA.end.x + 12)
+	camera.limit_bottom = int(ARENA.end.y + 40)
+	add_child(camera)
+	camera.make_current()
+
 	hud = Hud.new()
 	hud.main = self
 	add_child(hud)
@@ -66,6 +81,7 @@ func start_run() -> void:
 	hud.hide_end()
 	player.reset_stats()
 	player.position = ARENA.get_center()
+	camera.reset_smoothing()
 	room = 0
 	revive_used = false
 	state = "reward"
@@ -77,12 +93,18 @@ func start_run() -> void:
 
 
 func _process(delta: float) -> void:
-	# 화면 흔들림
+	# 히트스톱 끝났으면 원래 속도로
+	if hitstop_end_ms > 0 and Time.get_ticks_msec() >= hitstop_end_ms:
+		hitstop_end_ms = 0
+		Engine.time_scale = GameData.base_time_scale
+	# 카메라가 주인공을 따라감
+	camera.position = player.position
+	# 화면 흔들림 (카메라를 살짝살짝 움직임)
 	if shake_amount > 0.0:
-		shake_amount = max(shake_amount - 20.0 * delta, 0.0)
-		position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake_amount
+		shake_amount = max(shake_amount - 20.0 * delta / Engine.time_scale, 0.0)
+		camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake_amount
 	else:
-		position = Vector2.ZERO
+		camera.offset = Vector2.ZERO
 
 	if state == "fight" and pending_spawns == 0 and get_tree().get_nodes_in_group("enemies").is_empty():
 		if wave < ROOM_WAVES[room - 1].size():
@@ -101,6 +123,8 @@ func _next_room() -> void:
 	arena.tile_seed = randi()
 	arena.door_open = false
 	player.position = Vector2(ARENA.get_center().x, ARENA.end.y - 20)
+	camera.position = player.position
+	camera.reset_smoothing()
 	state = "fight"
 	if room == MAX_ROOMS:
 		hud.show_message("보스 방! 심연의 문지기가 나타났다", Color("ff8090"), 3.0)
@@ -114,7 +138,8 @@ func _spawn_wave(list: Array) -> void:
 		# 주인공과 너무 가깝지 않은 곳을 고름
 		for tries in 20:
 			pos = Vector2(randf_range(ARENA.position.x + 20, ARENA.end.x - 20), randf_range(ARENA.position.y + 20, ARENA.end.y - 20))
-			if pos.distance_to(player.position) > 80.0:
+			var dist := pos.distance_to(player.position)
+			if dist > 70.0 and dist < 190.0:   # 너무 가깝지도, 화면 밖으로 너무 멀지도 않게
 				break
 		if kind == "boss":
 			pos = Vector2(ARENA.get_center().x, ARENA.position.y + 50)
@@ -200,11 +225,14 @@ func _open_reward(title: String) -> void:
 	if state == "dead":
 		return
 	get_tree().paused = true   # 고르는 동안 게임 멈춤
+	hitstop_end_ms = 0
+	Engine.time_scale = GameData.base_time_scale
 	hud.show_rewards(title, current_rewards)
 
 
 func choose_reward(index: int) -> void:
 	var r: Dictionary = current_rewards[index]
+	Sfx.play("pick", 0.0)
 	match r["type"]:
 		"element":
 			player.slots.append(r["id"])
@@ -278,10 +306,19 @@ func shake(amount: float) -> void:
 	shake_amount = max(shake_amount, amount)
 
 
+# 히트스톱: 세게 때린 순간 게임을 아주 잠깐(0.05~0.1초) 거의 멈춤 → "퍽!" 하는 손맛
+func hitstop(seconds: float) -> void:
+	Engine.time_scale = 0.05 * GameData.base_time_scale
+	var end_ms := Time.get_ticks_msec() + int(seconds * 1000)
+	hitstop_end_ms = max(hitstop_end_ms, end_ms)
+
+
 # 과부하 반응: 주변 적에게 폭발 피해 (원소 없는 피해라 또 반응하지 않음)
 func overload_explosion(pos: Vector2, source) -> void:
 	spawn_effect("burst", pos, {"radius": 28.0, "color": Color("ffb040")})
-	shake(2.0)
+	shake(3.0)
+	Sfx.play("boom")
+	hitstop(0.05)
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e != source and pos.distance_to(e.position) < 28.0 + e.radius:
 			e.take_hit(20.0 * player.power, "", (e.position - pos).normalized() * 120.0)
@@ -292,8 +329,10 @@ func overload_explosion(pos: Vector2, source) -> void:
 
 func on_enemy_killed(enemy) -> void:
 	# 보스가 쓰러지면 남은 졸개도 함께 사라짐
+	Sfx.play("kill")
 	if enemy.kind == "boss":
 		shake(6.0)
+		hitstop(0.3)
 		for e in get_tree().get_nodes_in_group("enemies"):
 			if e != enemy:
 				e.die()

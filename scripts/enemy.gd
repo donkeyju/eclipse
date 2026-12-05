@@ -43,6 +43,8 @@ var wet := 0.0        # 젖음: 이동 속도 절반
 var charged := 0.0    # 대전: 번개를 맞은 상태
 var stun := 0.0       # 기절: 못 움직임
 var burn_tick := 0.0
+var stagger := 0.0    # 맞으면 잠깐 경직 (행동 멈춤)
+var squash := 0.0     # 맞으면 납작해졌다 돌아오는 연출
 
 
 func setup(_main, _kind: String, room: int) -> void:
@@ -66,6 +68,8 @@ func _process(delta: float) -> void:
 	wet = max(wet - delta, 0.0)
 	charged = max(charged - delta, 0.0)
 	stun = max(stun - delta, 0.0)
+	stagger = max(stagger - delta, 0.0)
+	squash = max(squash - delta * 5.0, 0.0)
 
 	# 화상 지속 피해
 	if burn > 0.0:
@@ -79,9 +83,11 @@ func _process(delta: float) -> void:
 
 	# 넉백(밀려남)
 	position += knock_vel * delta
-	knock_vel = knock_vel.move_toward(Vector2.ZERO, 500.0 * delta)
+	knock_vel = knock_vel.move_toward(Vector2.ZERO, 700.0 * delta)
 
-	if stun <= 0.0 and not player.dead:
+	# 보스는 경직 안 됨 (돌진 중에도 안 멈춤)
+	var staggered := stagger > 0.0 and kind != "boss" and ai_state != "charge"
+	if stun <= 0.0 and not staggered and not player.dead:
 		var slow := 0.5 if wet > 0.0 else 1.0
 		match kind:
 			"slime":
@@ -190,6 +196,7 @@ func _boss_ai(player, slow: float, delta: float) -> void:
 
 
 func _shoot(dir: Vector2, spd: float) -> void:
+	Sfx.play("shoot")
 	var p := Projectile.new()
 	p.setup(main, position + dir * (radius + 2), dir * spd, 8.0 if kind != "boss" else 12.0, "enemy", "")
 	main.add_entity(p)
@@ -207,6 +214,9 @@ func take_hit(dmg: float, element: String, knock: Vector2, show_text: bool = tru
 		reaction = result[1]
 	hp -= dmg
 	flash = 0.12
+	if knock.length() > 0.0:
+		stagger = 0.18
+		squash = 1.0
 	knock_vel += knock * (0.25 if kind == "boss" else 1.0)
 	if show_text:
 		var col: Color = Color.WHITE if element == "" else GameData.ELEMENTS[element]["color"]
@@ -265,6 +275,9 @@ func die() -> void:
 
 func _draw() -> void:
 	draw_circle(Vector2(0, radius * 0.8), radius * 0.9, Color(0, 0, 0, 0.35))
+	# 맞으면 옆으로 납작 → 원래대로 (draw_set_transform 으로 그림 크기를 바꿈)
+	var sq := squash * 0.3
+	draw_set_transform(Vector2(0, radius * 0.8 * sq), 0.0, Vector2(1.0 + sq, 1.0 - sq))
 	var flip: bool = main.player.position.x < position.x
 	var shake := Vector2.ZERO
 	if ai_state == "windup" or ai_state == "aim":
@@ -284,6 +297,7 @@ func _draw() -> void:
 			PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BRUTE_PAL, shake, 1.0, flip, f, tint)
 		"boss":
 			PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BOSS_PAL, shake, 2.0, flip, f, tint)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# 원소 상태 아이콘 (머리 위 작은 점)
 	var icons := []
 	if burn > 0.0: icons.append(GameData.ELEMENTS["fire"]["color"])

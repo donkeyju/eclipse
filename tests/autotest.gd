@@ -12,6 +12,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
+	GameData.base_time_scale = 2.0
 	Engine.time_scale = 2.0
 
 func _process(delta: float) -> void:
@@ -49,7 +50,7 @@ func _process(delta: float) -> void:
 		if randf() < 0.05: Input.action_press("skill_1")
 		if randf() < 0.05: Input.action_press("skill_2")
 		if randf() < 0.02: Input.action_press("combo")
-		if randf() < 0.01: Input.action_press("dash")
+		if randf() < 0.03: Input.action_press("dash")
 		if t - last_shot > 4.0 and enemies.size() >= 2:
 			_shot("fight")
 	if t > 400:

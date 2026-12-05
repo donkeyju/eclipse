@@ -69,6 +69,9 @@ func combo_key(a: String, b: String) -> String:
 var font: Font
 var small_font: Font
 
+# 게임 기본 속도 (히트스톱이 끝나면 이 값으로 돌아감. 테스트할 때만 바꿈)
+var base_time_scale := 1.0
+
 # 마우스로 조준 중인지 (터치/키보드만 쓰면 false → 이동 방향으로 조준)
 var mouse_aim := false
 

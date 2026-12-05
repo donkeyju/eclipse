@@ -21,7 +21,7 @@ func setup(_kind: String, pos: Vector2, _data: Dictionary) -> void:
 	data = _data
 	var default_life := {
 		"slash": 0.15, "ring": 0.3, "bolt": 0.18, "burst": 0.25,
-		"text": 0.7, "after": 0.2, "spawn": 0.6,
+		"text": 0.7, "after": 0.2, "spawn": 0.6, "thrust": 0.15,
 	}
 	life = data.get("life", default_life.get(kind, 0.3))
 	max_life = life
@@ -61,6 +61,13 @@ func _draw() -> void:
 			var base := dir.angle()
 			draw_arc(Vector2.ZERO, r, base - 1.1, base + 1.1, 12, c, 3.0 if big else 2.0)
 			draw_arc(Vector2.ZERO, r - 4, base - 0.9, base + 0.9, 10, Color(0.7, 0.85, 1, (1.0 - t) * 0.6), 1.0)
+		"thrust":
+			# 대시 공격: 앞으로 길게 뻗는 찌르기 궤적
+			var dir: Vector2 = data["dir"]
+			var c := Color(1, 1, 1, 1.0 - t)
+			draw_line(Vector2.ZERO, dir * 46.0, c, 3.0)
+			draw_line(dir.orthogonal() * 3.0, dir * 40.0, Color(0.7, 0.85, 1, (1.0 - t) * 0.6), 1.0)
+			draw_line(-dir.orthogonal() * 3.0, dir * 40.0, Color(0.7, 0.85, 1, (1.0 - t) * 0.6), 1.0)
 		"ring":
 			var r: float = data["radius"] * (0.3 + 0.7 * t)
 			col.a = 1.0 - t

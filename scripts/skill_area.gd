@@ -80,7 +80,8 @@ func _process(delta: float) -> void:
 						e.take_hit(damage * 0.3, "lightning", Vector2.ZERO)
 				main.spawn_effect("burst", position, {"radius": radius, "color": Color("ff9b3d")})
 				main.spawn_effect("bolt", Vector2.ZERO, {"points": [position + Vector2(0, -200), position + Vector2(5, -100), position], "color": Color("fff3a0")})
-				main.shake(2.0)
+				main.shake(3.0)
+				Sfx.play("boom")
 		"cloud":
 			tick -= delta
 			if tick <= 0.0:
