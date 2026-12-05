@@ -230,7 +230,7 @@ Chapter: the western flower garden between life and death, glowing flowers of ma
 ## 다시 요청 (2026-12-05 확인 결과)
 - 프롤로그 벽: 위 MAP SPEC 의 WALLS 줄대로 모듈형으로
 ```
-Chapter: burning Jeju village. Make a wall sheet: black basalt stone wall (batdam) modules — 4 blocks running up-right (/), 4 blocks running down-right (\\), 2 outer corners, 2 inner corners, 2 broken low blocks. Every block covers exactly one floor tile edge and has the same 40 px front face.
+Chapter: burning Jeju village. Make a wall sheet: black basalt stone wall (batdam) modules — 4 blocks running up-right (/), 4 blocks running down-right (\), 2 outer corners, 2 inner corners, 2 broken low blocks. Every block covers exactly one floor tile edge and has the same 40 px front face.
 [MAP SPEC]
 ```
 - 1장 바닥: 단순하게
