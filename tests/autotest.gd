@@ -7,6 +7,7 @@ var shots := 0
 var picks := [0, 1, 0, 2, 0]
 var pick_i := 0
 var last_shot := -10.0
+var hub_shot := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -14,10 +15,31 @@ func _ready() -> void:
 	add_child(main)
 	GameData.base_time_scale = 2.0
 	Engine.time_scale = 2.0
+	# v0.4 영구 성장 테스트: 재화를 넣고 박씨 나무·장식·무기를 사 봄
+	GameData.baksi = 6
+	GameData.soul_gems = 200
+	GameData.relic_shards = 2
+	GameData.tree_levels = {}
+	GameData.owned_decor = []
+	GameData.unlocked_weapons = ["sword"]
+	GameData.weapon = "sword"
+	print("buy hp ", GameData.buy_tree("hp"), " life ", GameData.buy_tree("life"))
+	print("decor ", GameData.buy_decor("crescent"), GameData.buy_decor("ribbon"), GameData.buy_decor("robe"))
+	if OS.get_environment("SPEAR") == "1":
+		print("spear ", GameData.try_unlock_weapon("spear"))
+		GameData.weapon = "spear"
 
 func _process(delta: float) -> void:
 	t += delta
 	var p = main.player
+	if main.state == "hub":
+		if t > 1.0 and not hub_shot:
+			hub_shot = true
+			main.hud.show_hub()
+			_shot("hub")
+		elif t > 1.6:
+			main.start_run()
+		return
 	if main.hud.reward_panel.visible and t - last_shot > 2.0:
 		_shot("reward")
 		return
@@ -34,7 +56,8 @@ func _process(delta: float) -> void:
 		return
 	if main.state != "fight":
 		return
-	p.hp = p.max_hp  # 테스트용 무적
+	if OS.get_environment("MORTAL") != "1":
+		p.hp = p.max_hp  # 테스트용 무적
 	var enemies = get_tree().get_nodes_in_group("enemies")
 	for a in ["move_left","move_right","move_up","move_down","attack","skill_1","skill_2","combo","dash"]:
 		Input.action_release(a)
@@ -63,7 +86,7 @@ func _shot(tag: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	shots += 1
-	if shots > 14: return
+	if shots > 18: return
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("/tmp/shots/%02d_%s_room%d.png" % [shots, tag, main.room])

@@ -59,6 +59,22 @@ const COMBOS := {
 }
 const COMBO_COOLDOWN := 8.0
 
+# ===== 2-2) 신의 축복 (v0.4, 1차 5명) =====
+# 방 보상에서 고르는 "패시브 능력". 같은 축복을 또 고르면 레벨이 오름.
+# 나중에 신 9명 + 태초의 신 마고할미까지 늘릴 예정.
+const BLESSINGS := {
+	"cheonji": {"god": "천지왕", "name": "천둥 일격", "color": Color("ffe14d"),
+		"desc": "3타째 베기에 낙뢰가 떨어짐\n(번개 피해 %d)", "per_level": 10},
+	"chongmyeong": {"god": "총명부인", "name": "물안개 걸음", "color": Color("3fa9ff"),
+		"desc": "대시가 끝난 자리에 물결\n(물 피해 %d, 젖음)", "per_level": 7},
+	"sun": {"god": "해의 정령", "name": "햇살 칼날", "color": Color("ff6a2a"),
+		"desc": "기본 공격이 불 속성\n(화상, 공격력 +%d%%)", "per_level": 10},
+	"moon": {"god": "달의 정령", "name": "달빛 보호막", "color": Color("c8d8ff"),
+		"desc": "방마다 피해를 %d번 막아 줌", "per_level": 1},
+	"samseung": {"god": "삼승할망", "name": "생명의 손길", "color": Color("60e080"),
+		"desc": "방을 깰 때마다 체력 %d 회복", "per_level": 8},
+}
+
 # 두 원소로 조합표의 키를 만들어 줍니다. 순서가 달라도 같은 키가 나오게 정렬합니다.
 func combo_key(a: String, b: String) -> String:
 	var pair := [a, b]
@@ -154,12 +170,87 @@ func bm_try_ad_revive() -> bool:
 	return true
 
 
-# ===== 저장/불러오기 (영혼석만) =====
+# ===== 5) 영구 성장 (v0.4) =====
+# 한 판이 끝나도 남는 것들입니다. 로그라이크에서 "다음 판은 조금 더 강하게"를 만들어 줍니다.
+#   박씨      : 단계(보스)를 깨면 받는 포인트 → 박씨 나무(영구 능력치)에 심음
+#   신물 조각 : 보스를 쓰러뜨리면 떨어짐 → 모으면 새 무기 해금
+#   장식      : 영혼석으로 사는 아이템 → 장착하면 영구 능력치 + 겉모습
+var baksi := 0                 # 가진 박씨
+var tree_levels := {}          # 박씨 나무 칸별 레벨 예: {"hp": 2}
+var relic_shards := 0          # 신물 조각
+var unlocked_weapons := ["sword"]
+var weapon := "sword"          # 지금 고른 무기
+var owned_decor := []          # 산 장식 id 목록 (산 것은 자동 장착)
+
+# 박씨 나무: 칸마다 최대 레벨과 레벨당 효과, 박씨 비용
+const BAKSI_TREE := {
+	"hp":    {"name": "튼튼한 뿌리", "desc": "최대 체력 +10", "max": 5, "cost": 1},
+	"power": {"name": "날 선 줄기", "desc": "공격력 +5%", "max": 5, "cost": 1},
+	"dash":  {"name": "가벼운 잎", "desc": "대시 쿨타임 -8%", "max": 3, "cost": 1},
+	"bloom": {"name": "꽃피는 가지", "desc": "방 클리어 때 체력 +4", "max": 3, "cost": 1},
+	"life":  {"name": "열매 하나", "desc": "시작할 때 목숨 +1", "max": 1, "cost": 3},
+}
+
+# 무기: 신물 조각을 모으면 열림. (그림은 아직 검 하나 → 창도 검 그림으로 보임)
+const WEAPONS := {
+	"sword": {"name": "월광검", "desc": "빠른 3연타, 넓은 베기", "shards": 0,
+		"dmg": 1.0, "reach": 1.0, "arc": 65.0, "speed": 1.0},
+	"spear": {"name": "저승창", "desc": "멀리 찌르기, 좁고 묵직함", "shards": 2,
+		"dmg": 1.25, "reach": 1.5, "arc": 25.0, "speed": 0.8},
+}
+
+# 장식: 영혼석으로 구매 (재화는 임시로 영혼석. 나중에 바뀔 수 있음)
+const DECOR := {
+	"crescent": {"name": "초승달 장식", "desc": "최대 체력 +15", "price": 40, "color": Color("e8e4c0")},
+	"ribbon":   {"name": "붉은 댕기", "desc": "이동 속도 +8%", "price": 30, "color": Color("d04050")},
+	"robe":     {"name": "달빛 두루마기", "desc": "공격력 +8%", "price": 60, "color": Color("7aa0e0")},
+}
+
+
+func tree_level(id: String) -> int:
+	return tree_levels.get(id, 0)
+
+
+func buy_tree(id: String) -> bool:
+	var node: Dictionary = BAKSI_TREE[id]
+	if tree_level(id) >= node["max"] or baksi < node["cost"]:
+		return false
+	baksi -= node["cost"]
+	tree_levels[id] = tree_level(id) + 1
+	save_game()
+	return true
+
+
+func buy_decor(id: String) -> bool:
+	if id in owned_decor or soul_gems < DECOR[id]["price"]:
+		return false
+	soul_gems -= DECOR[id]["price"]
+	owned_decor.append(id)
+	save_game()
+	return true
+
+
+func try_unlock_weapon(id: String) -> bool:
+	if id in unlocked_weapons or relic_shards < WEAPONS[id]["shards"]:
+		return false
+	relic_shards -= WEAPONS[id]["shards"]
+	unlocked_weapons.append(id)
+	save_game()
+	return true
+
+
+# ===== 저장/불러오기 =====
 const SAVE_PATH := "user://save.cfg"
 
 func save_game() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("meta", "soul_gems", soul_gems)
+	cfg.set_value("meta", "baksi", baksi)
+	cfg.set_value("meta", "tree_levels", tree_levels)
+	cfg.set_value("meta", "relic_shards", relic_shards)
+	cfg.set_value("meta", "unlocked_weapons", unlocked_weapons)
+	cfg.set_value("meta", "weapon", weapon)
+	cfg.set_value("meta", "owned_decor", owned_decor)
 	cfg.save(SAVE_PATH)
 
 
@@ -167,3 +258,9 @@ func load_save() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
 		soul_gems = cfg.get_value("meta", "soul_gems", 0)
+		baksi = cfg.get_value("meta", "baksi", 0)
+		tree_levels = cfg.get_value("meta", "tree_levels", {})
+		relic_shards = cfg.get_value("meta", "relic_shards", 0)
+		unlocked_weapons = cfg.get_value("meta", "unlocked_weapons", ["sword"])
+		weapon = cfg.get_value("meta", "weapon", "sword")
+		owned_decor = cfg.get_value("meta", "owned_decor", [])

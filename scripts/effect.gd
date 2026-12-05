@@ -97,8 +97,13 @@ func _draw() -> void:
 			draw_string(f, Vector2(-w / 2 + 1, 1 - lift), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, col.a))
 			draw_string(f, Vector2(-w / 2, -lift), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 		"after":
-			draw_set_transform_matrix(COUNTER)
-			PixelArt.draw_sprite(self, PixelArt.HERO, PixelArt.HERO_PAL, Vector2(0, -7), 1.0, data.get("flip", false), 0.0, Color(0.6, 0.8, 1.0, 0.5 * (1.0 - t)))
+			# 대시 잔상: 주인공 대시 그림 첫 칸을 반투명 파란색으로
+			var tr := COUNTER
+			if data.get("flip", false):
+				tr = tr * Transform2D(0, Vector2(-1, 1), 0, Vector2.ZERO)
+			draw_set_transform_matrix(tr)
+			var sheet: Dictionary = Player.sheets["dash"]
+			draw_texture_rect_region(sheet["tex"], Rect2(-24, -44, 48, 48), Rect2(48, 0, 48, 48), Color(0.6, 0.8, 1.0, 0.5 * (1.0 - t)))
 		"spawn":
 			var a := 0.4 + 0.4 * sin(t * 20.0)
 			draw_arc(Vector2.ZERO, 10.0 * (1.0 - t) + 2, 0, TAU, 16, Color(1, 0.3, 0.4, a), 1.0)

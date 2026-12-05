@@ -16,10 +16,10 @@ class_name Enemy
 extends Node2D
 
 const STATS := {
-	"slime":  {"hp": 30.0, "speed": 40.0, "radius": 6.0, "dmg": 10.0},
-	"archer": {"hp": 24.0, "speed": 34.0, "radius": 6.0, "dmg": 8.0},
-	"brute":  {"hp": 70.0, "speed": 28.0, "radius": 8.0, "dmg": 18.0},
-	"boss":   {"hp": 900.0, "speed": 26.0, "radius": 16.0, "dmg": 22.0},
+	"slime":  {"hp": 30.0, "speed": 48.0, "radius": 9.0, "dmg": 10.0},
+	"archer": {"hp": 24.0, "speed": 40.0, "radius": 9.0, "dmg": 8.0},
+	"brute":  {"hp": 70.0, "speed": 34.0, "radius": 12.0, "dmg": 18.0},
+	"boss":   {"hp": 900.0, "speed": 32.0, "radius": 20.0, "dmg": 22.0},
 }
 
 var main
@@ -280,7 +280,8 @@ func _draw() -> void:
 	# 맞으면 옆으로 납작 → 원래대로. counter 로 똑바로 세우고 크기도 바꿈
 	var sq := squash * 0.3
 	var up: Transform2D = main.counter
-	var base := Vector2(0, -radius * 0.9)   # 그림 가운데를 발밑보다 위로
+	var px := 2.0   # v0.4: 주인공이 48픽셀이 되어 적 임시 그림도 2배로 키움 (나중에 새 그림으로 교체)
+	var base := Vector2(0, -radius * 1.1)   # 그림 가운데를 발밑보다 위로
 	var squash_t := Transform2D(0.0, Vector2(1.0 + sq, 1.0 - sq), 0.0, Vector2(0, radius * 0.9 * sq))
 	draw_set_transform_matrix(up * squash_t)
 	var flip: bool = main.floor_dir_to_screen(main.player.position - position).x < 0
@@ -295,15 +296,15 @@ func _draw() -> void:
 		f = 0.6
 	match kind:
 		"slime":
-			PixelArt.draw_sprite(self, PixelArt.SLIME, PixelArt.SLIME_PAL, base + shake, 1.0, flip, f, tint)
+			PixelArt.draw_sprite(self, PixelArt.SLIME, PixelArt.SLIME_PAL, base + shake, px, flip, f, tint)
 		"archer":
-			PixelArt.draw_sprite(self, PixelArt.ARCHER, PixelArt.ARCHER_PAL, base + shake, 1.0, flip, f, tint)
+			PixelArt.draw_sprite(self, PixelArt.ARCHER, PixelArt.ARCHER_PAL, base + shake, px, flip, f, tint)
 		"brute":
-			PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BRUTE_PAL, base + shake, 1.0, flip, f, tint)
+			PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BRUTE_PAL, base + shake, px, flip, f, tint)
 		"boss":
-			PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BOSS_PAL, base * 1.6 + shake, 2.0, flip, f, tint)
+			PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BOSS_PAL, base * 1.6 + shake, px * 2.0, flip, f, tint)
 	draw_set_transform_matrix(up)
-	var top := -radius * (4.0 if kind == "boss" else 2.0) - 4.0   # 머리 위 높이
+	var top := -radius * (4.0 if kind == "boss" else 2.4) - 4.0   # 머리 위 높이
 	# 원소 상태 아이콘 (머리 위 작은 점)
 	var icons := []
 	if burn > 0.0: icons.append(GameData.ELEMENTS["fire"]["color"])

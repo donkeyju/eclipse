@@ -11,7 +11,7 @@
 class_name Player
 extends Node2D
 
-const RADIUS := 5.0          # 몸 크기(충돌 반지름)
+const RADIUS := 7.0          # 몸 크기(충돌 반지름)
 const DASH_SPEED := 330.0
 const DASH_TIME := 0.16
 const DASH_COOLDOWN := 0.55
@@ -19,7 +19,7 @@ const DASH_COOLDOWN := 0.55
 var main                      # main.gd (게임 관리자)를 가리킴
 var max_hp := 100.0
 var hp := 100.0
-var speed := 95.0
+var speed := 120.0
 var power := 1.0              # 공격력 배율 (보상으로 오름)
 var facing := Vector2.RIGHT   # 마지막으로 움직인 방향
 var aim := Vector2.RIGHT      # 공격/스킬을 쏘는 방향
@@ -42,11 +42,90 @@ var skill_cd := {}            # 원소별 남은 쿨타임
 var combo_cd := 0.0
 var dash_attack_window := 0.0   # 대시 직후 이 시간 안에 공격하면 "대시 공격"
 
+# v0.4: 목숨·축복·무기·영구 성장
+var lives := 0                # 남은 목숨 (0 이면 진짜 게임오버)
+var blessings := {}           # 가진 축복과 레벨 예: {"sun": 1}
+var shield := 0               # 달빛 보호막 남은 횟수 (방마다 다시 채움)
+var dash_cooldown := DASH_COOLDOWN
+var weapon: Dictionary = GameData.WEAPONS["sword"]
+
+# ===== 스프라이트 애니메이션 =====
+# 한 동작 = 가로로 48x48 칸이 이어진 그림 한 장 (스프라이트 시트)
+# 그림은 "왼쪽 아래(SW)"를 보고 있음 → 오른쪽을 볼 때는 좌우 반전해서 그림
+const FRAME := 48
+const FEET := Vector2(24, 44)   # 칸 안에서 발이 닿는 점 (이 점이 캐릭터 위치)
+const ANIMS := {
+	"idle":    {"file": "01_idle_SW_192x48.png",  "fps": 6.0,  "loop": true},
+	"run":     {"file": "02_run_SW.png",   "fps": 12.0, "loop": true},
+	"attack1": {"file": "03_attack1_SW.png", "fps": 18.0, "loop": false},
+	"attack2": {"file": "04_attack2_SW.png", "fps": 18.0, "loop": false},
+	"attack3": {"file": "05_attack3_SW.png", "fps": 16.0, "loop": false},
+	"dash":    {"file": "06_dash_SW.png",  "fps": 18.0, "loop": false},
+	"hit":     {"file": "07_hit_SW.png",    "fps": 10.0, "loop": false},
+	"down":    {"file": "08_down_getup_SW.png", "fps": 8.0, "loop": false},
+}
+static var sheets := {}         # 이름 -> {"tex": 그림, "frames": 칸 수, "ox": [칸별 좌우 보정]}
+var anim := "idle"
+var anim_time := 0.0
+var anim_lock := 0.0           # 공격·피격처럼 끝까지 보여 줘야 하는 동작의 남은 시간
+var anim_flip := false
+
+
+func _ready() -> void:
+	_load_sheets()
+
+
+# 그림 파일을 한 번만 읽어 둠. 달리기 칸마다 몸이 2~3픽셀씩 좌우로 흔들리는 것을
+# 몸통(가운데 줄들)의 중심을 계산해서 자동으로 맞춰 줌.
+static func _load_sheets() -> void:
+	if not sheets.is_empty():
+		return
+	for name in ANIMS.keys():
+		var tex: Texture2D = load("res://art/sprites/daebyeol_SW/" + ANIMS[name]["file"])
+		var frames := int(tex.get_width() / FRAME)
+		var ox := []
+		var img := tex.get_image()
+		for f in frames:
+			var off := 0.0
+			if name in ["idle", "run", "hit", "dash"]:
+				var sum := 0.0
+				var cnt := 0
+				for y in range(18, 34):         # 몸통이 있는 높이
+					for x in FRAME:
+						if img.get_pixel(f * FRAME + x, y).a > 0.5:
+							sum += x
+							cnt += 1
+				if cnt > 0:
+					off = round(21.0 - sum / cnt)   # 21 = 대기 그림의 몸통 중심
+			ox.append(off)
+		sheets[name] = {"tex": tex, "frames": frames, "ox": ox}
+
+
+func play_anim(name: String, lock := false) -> void:
+	anim = name
+	anim_time = 0.0
+	anim_lock = sheets[name]["frames"] / ANIMS[name]["fps"] if lock else 0.0
+
 
 func reset_stats() -> void:
-	max_hp = 100.0
+	# 영구 성장(박씨 나무, 장식, 무기)을 반영해서 시작 능력치를 만듦
+	max_hp = 100.0 + 10.0 * GameData.tree_level("hp")
+	power = 1.0 + 0.05 * GameData.tree_level("power")
+	speed = 120.0
+	dash_cooldown = DASH_COOLDOWN * (1.0 - 0.08 * GameData.tree_level("dash"))
+	lives = GameData.tree_level("life")
+	if "crescent" in GameData.owned_decor:
+		max_hp += 15.0
+	if "ribbon" in GameData.owned_decor:
+		speed *= 1.08
+	if "robe" in GameData.owned_decor:
+		power += 0.08
+	weapon = GameData.WEAPONS[GameData.weapon]
 	hp = max_hp
-	power = 1.0
+	blessings.clear()
+	shield = 0
+	invuln = 0.0
+	play_anim("idle")
 	slots.clear()
 	levels.clear()
 	skill_cd.clear()
@@ -59,12 +138,19 @@ func level_mult(el: String) -> float:
 	return 1.0 + 0.3 * (levels.get(el, 1) - 1)
 
 
+func bless_level(id: String) -> int:
+	return blessings.get(id, 0)
+
+
 func has_combo() -> bool:
 	return slots.size() >= 2
 
 
 func _process(delta: float) -> void:
+	anim_time += delta
+	anim_lock = max(anim_lock - delta, 0.0)
 	if dead:
+		queue_redraw()
 		return
 	# --- 타이머 줄이기 ---
 	dash_cd = max(dash_cd - delta, 0.0)
@@ -99,7 +185,8 @@ func _process(delta: float) -> void:
 		position += dash_dir * DASH_SPEED * delta
 		if dash_time <= 0.0:
 			dash_attack_window = 0.15
-		main.spawn_effect("after", position, {"flip": main.floor_dir_to_screen(dash_dir).x < 0})
+			_dash_end_blessing()
+		main.spawn_effect("after", position, {"flip": main.floor_dir_to_screen(dash_dir).x > 0})
 	else:
 		position += move * speed * delta
 
@@ -110,7 +197,9 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("dash") and dash_cd <= 0.0:
 		dash_dir = move.normalized() if move.length() > 0.1 else facing
 		dash_time = DASH_TIME
-		dash_cd = DASH_COOLDOWN
+		dash_cd = dash_cooldown
+		play_anim("dash", true)
+		anim_flip = main.floor_dir_to_screen(dash_dir).x > 0
 		invuln = max(invuln, DASH_TIME + 0.05)
 		attack_cd = 0.0   # 대시로 공격 후딜레이를 끊을 수 있음 (캔슬)
 		Sfx.play("dash")
@@ -125,6 +214,13 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("combo"):
 		cast_combo()
 
+	# --- 어떤 동작 그림을 보여 줄지 ---
+	if anim_lock <= 0.0:
+		var want := "run" if move.length() > 0.1 else "idle"
+		if anim != want:
+			play_anim(want)
+	if anim == "run" or anim == "idle":
+		anim_flip = main.floor_dir_to_screen(facing).x > 0
 	z_index = int(position.x + position.y)   # 화면 아래쪽(바닥 x+y 가 큰 쪽)일수록 앞에 그림
 	queue_redraw()
 
@@ -135,17 +231,26 @@ func _melee_attack() -> void:
 		attack_step = 0
 	var damages := [10.0, 10.0, 18.0]
 	var ranges := [26.0, 26.0, 32.0]
-	var dmg: float = damages[attack_step] * power
-	var reach: float = ranges[attack_step]
+	var sun := bless_level("sun")
+	var dmg: float = damages[attack_step] * power * weapon["dmg"] * (1.0 + 0.1 * sun)
+	var reach: float = ranges[attack_step] * weapon["reach"]
 	var knock := 110.0 if attack_step < 2 else 240.0
+	var el := "fire" if sun > 0 else ""     # 해의 정령 축복: 베기가 불 속성
+	play_anim("attack%d" % (attack_step + 1), true)
+	anim_flip = main.floor_dir_to_screen(aim).x > 0
 
 	# 부채꼴(앞쪽 130도) 안의 적에게 피해
 	var hit_any := false
 	for e in get_tree().get_nodes_in_group("enemies"):
 		var d: Vector2 = e.position - position
-		if d.length() < reach + e.radius and abs(aim.angle_to(d)) < deg_to_rad(65):
-			e.take_hit(dmg, "", d.normalized() * knock)
+		if d.length() < reach + e.radius and abs(aim.angle_to(d)) < deg_to_rad(weapon["arc"]):
+			e.take_hit(dmg, el, d.normalized() * knock)
 			hit_any = true
+			# 천지왕 축복: 3타째에 맞은 적 위로 낙뢰
+			if attack_step == 2 and bless_level("cheonji") > 0 and is_instance_valid(e):
+				var bolt_dmg: float = 10.0 * bless_level("cheonji") * power
+				main.spawn_effect("bolt", Vector2.ZERO, {"points": [e.position + Vector2(-30, -30), e.position], "color": GameData.ELEMENTS["lightning"]["color"]})
+				e.call_deferred("take_hit", bolt_dmg, "lightning", Vector2.ZERO)
 	Sfx.play("swing")
 	if hit_any:
 		# 맞혔을 때만 히트스톱 + 흔들림. 3타째는 더 세게
@@ -155,7 +260,7 @@ func _melee_attack() -> void:
 
 	main.spawn_effect("slash", position, {"dir": aim, "radius": reach, "big": attack_step == 2})
 	position += aim * 4.0   # 살짝 앞으로 내딛기
-	attack_cd = 0.22 if attack_step < 2 else 0.45
+	attack_cd = (0.22 if attack_step < 2 else 0.45) / weapon["speed"]
 	combo_window = 0.5
 	attack_step = (attack_step + 1) % 3
 
@@ -177,6 +282,8 @@ func _dash_attack() -> void:
 			e.take_hit(16.0 * power, "", dir * 300.0)
 			hit_any = true
 	main.spawn_effect("thrust", start, {"dir": dir})
+	play_anim("attack2", true)
+	anim_flip = main.floor_dir_to_screen(dir).x > 0
 	attack_cd = 0.3
 	Sfx.play("swing", 0.0)
 	if hit_any:
@@ -281,7 +388,16 @@ func cast_combo() -> void:
 func take_damage(amount: float) -> void:
 	if invuln > 0.0 or dead:
 		return
+	# 달의 정령 축복: 보호막이 있으면 피해 대신 보호막이 깨짐
+	if shield > 0:
+		shield -= 1
+		invuln = 0.6
+		main.spawn_effect("ring", position, {"radius": 16.0, "color": GameData.BLESSINGS["moon"]["color"]})
+		main.spawn_effect("text", position, {"text": "막음!", "color": Color("c8d8ff")})
+		Sfx.play("water", 0.0)
+		return
 	hp -= amount
+	play_anim("hit", true)
 	invuln = 0.7
 	hurt_flash = 0.25
 	main.shake(4.0)
@@ -291,7 +407,31 @@ func take_damage(amount: float) -> void:
 	if hp <= 0.0:
 		hp = 0.0
 		dead = true
+		play_anim("down")
 		main.on_player_dead()
+
+
+# 목숨을 하나 써서 일어남 (쓰러짐 → 일어나기 그림)
+func use_life() -> void:
+	dead = false
+	hp = max_hp * 0.6
+	invuln = 2.0
+	play_anim("down", true)
+	anim_time = 3.0 / ANIMS["down"]["fps"]   # 누운 칸부터 일어나는 칸까지 재생
+	anim_lock = 3.0 / ANIMS["down"]["fps"]
+
+
+# 총명부인 축복: 대시가 끝난 자리에 작은 물결
+func _dash_end_blessing() -> void:
+	var lv := bless_level("chongmyeong")
+	if lv <= 0:
+		return
+	var r := 30.0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var d: Vector2 = e.position - position
+		if d.length() < r + e.radius:
+			e.take_hit(7.0 * lv * power, "water", d.normalized() * 120.0)
+	main.spawn_effect("ring", position, {"radius": r, "color": GameData.ELEMENTS["water"]["color"]})
 
 
 func heal(amount: float) -> void:
@@ -300,21 +440,50 @@ func heal(amount: float) -> void:
 
 # ===== 그리기 =====
 func _draw() -> void:
-	# 그림자 (바닥에 그림 → 자동으로 납작한 타원)
-	draw_circle(Vector2.ZERO, 5.0, Color(0, 0, 0, 0.35))
-	# 여기부터는 똑바로 선 그림 (아이소메트릭 비틀림을 되돌림)
-	draw_set_transform_matrix(main.counter)
-	# 무적일 때 깜빡임
-	if invuln > 0.0 and dash_time <= 0.0 and int(invuln * 20) % 2 == 0:
-		return
-	var screen_facing: Vector2 = main.floor_dir_to_screen(facing)
-	var screen_aim: Vector2 = main.floor_dir_to_screen(aim).normalized()
-	var bob := Vector2(0, -1) if int(walk_time * 8) % 2 == 0 else Vector2.ZERO
-	PixelArt.draw_sprite(self, PixelArt.HERO, PixelArt.HERO_PAL, Vector2(0, -7) + bob, 1.0, screen_facing.x < 0, hurt_flash * 4.0)
-	# 칼 (조준 방향으로)
-	var hand := screen_aim * 6.0 + Vector2(0, -5)
-	draw_line(hand, hand + screen_aim * 8.0, Color("dfe8f5"), 1.0)
-	# 원소를 가졌으면 발밑에 작은 원소 점 표시
+	# 은은한 달빛 (어두운 바닥에서도 주인공이 잘 보이게) + 그림자
+	draw_circle(Vector2.ZERO, 26.0, Color(0.55, 0.6, 1.0, 0.07))
+	draw_circle(Vector2.ZERO, 16.0, Color(0.55, 0.6, 1.0, 0.08))
+	draw_circle(Vector2.ZERO, 8.0, Color(0, 0, 0, 0.35))
+	# 원소를 가졌으면 발밑에 작은 원소 점 표시 (바닥에 그림)
 	for i in slots.size():
 		var col: Color = GameData.ELEMENTS[slots[i]]["color"]
-		draw_rect(Rect2(Vector2(-4 + i * 6, 2), Vector2(2, 2)), col)
+		draw_circle(Vector2(-3 + i * 6, 3).rotated(-0.8), 1.5, col)
+	# 여기부터는 똑바로 선 그림 (아이소메트릭 비틀림을 되돌림)
+	# 무적일 때 깜빡임 (쓰러진 동안은 깜빡이지 않음)
+	if not dead and invuln > 0.0 and dash_time <= 0.0 and anim_lock <= 0.0 and int(invuln * 20) % 2 == 0:
+		return
+	var sheet: Dictionary = sheets[anim]
+	var info: Dictionary = ANIMS[anim]
+	var frame := int(anim_time * info["fps"])
+	if info["loop"]:
+		frame = frame % sheet["frames"]
+	else:
+		frame = mini(frame, sheet["frames"] - 1)
+	if dead:
+		frame = mini(frame, 2)    # 쓰러진 칸에서 멈춤
+	var ox: float = sheet["ox"][frame]
+	var t: Transform2D = main.counter
+	if anim_flip:
+		t = t * Transform2D(0, Vector2(-1, 1), 0, Vector2.ZERO)   # 좌우 반전
+	draw_set_transform_matrix(t)
+	# 장식(뒤쪽): 붉은 댕기가 머리 뒤에서 펄럭임
+	if "ribbon" in GameData.owned_decor:
+		var wave := sin(anim_time * 10.0) * 2.0
+		var rc: Color = GameData.DECOR["ribbon"]["color"]
+		draw_line(Vector2(4 + ox, -40), Vector2(12 + ox, -36 + wave), rc, 2.0)
+		draw_line(Vector2(4 + ox, -39), Vector2(10 + ox, -31 - wave), rc, 2.0)
+	# 달빛 두루마기: 몸 둘레에 은은한 푸른 빛
+	if "robe" in GameData.owned_decor:
+		draw_texture_rect_region(sheet["tex"], Rect2(-FEET.x + ox - 1, -FEET.y, FRAME, FRAME), Rect2(frame * FRAME, 0, FRAME, FRAME), Color(0.5, 0.7, 1.0, 0.35))
+		draw_texture_rect_region(sheet["tex"], Rect2(-FEET.x + ox + 1, -FEET.y, FRAME, FRAME), Rect2(frame * FRAME, 0, FRAME, FRAME), Color(0.5, 0.7, 1.0, 0.35))
+	# 몸 (피격 순간에는 하얗게 번쩍)
+	var flash := 1.0 + hurt_flash * 6.0
+	draw_texture_rect_region(sheet["tex"], Rect2(-FEET.x + ox, -FEET.y, FRAME, FRAME), Rect2(frame * FRAME, 0, FRAME, FRAME), Color(flash, flash, flash))
+	# 장식(앞쪽): 초승달이 머리 위에 떠 있음
+	if "crescent" in GameData.owned_decor and not dead:
+		var cy := -50.0 + sin(anim_time * 3.0)
+		var cc: Color = GameData.DECOR["crescent"]["color"]
+		draw_arc(Vector2(ox - 2, cy), 4.0, deg_to_rad(110), deg_to_rad(290), 8, cc, 1.5)
+	# 달빛 보호막이 남아 있으면 몸 앞에 얇은 원
+	if shield > 0:
+		draw_arc(Vector2(ox - 3, -20), 16.0, 0, TAU, 20, Color(0.8, 0.85, 1.0, 0.4), 1.0)
