@@ -12,8 +12,8 @@ class_name Player
 extends Node2D
 
 const RADIUS := 7.0          # 몸 크기(충돌 반지름)
-const DASH_SPEED := 330.0
-const DASH_TIME := 0.16
+const DASH_SPEED := 260.0
+const DASH_TIME := 0.18
 const DASH_COOLDOWN := 0.55
 const Q_COOLDOWN := 3.0
 const BASE_CRIT := 0.05      # 기본 치명타 확률 5%
@@ -21,13 +21,15 @@ const BASE_CRIT := 0.05      # 기본 치명타 확률 5%
 var main                      # main.gd (게임 관리자)를 가리킴
 var max_hp := 100.0
 var hp := 100.0
-var speed := 120.0
+var speed := 85.0
 var power := 1.0              # 공격력 배율
 var facing := Vector2.RIGHT   # 마지막으로 움직인 방향
 var aim := Vector2.RIGHT      # 공격/스킬을 쏘는 방향
 
 var dash_time := 0.0
 var dash_cd := 0.0
+var dash_extra := 0.0         # 낭떠러지 위에서 더 날아간 시간
+var last_ground := Vector2.ZERO  # 마지막으로 밟은 땅 위치
 var dash_charges := 2          # 남은 대시 횟수 (최대 2)
 var dash_recharge := 0.0       # 다음 대시가 충전되기까지 남은 시간
 var dash_dir := Vector2.ZERO
@@ -153,7 +155,7 @@ func reset_stats() -> void:
 	# 영구 성장(박씨 나무, 장식, 무기)을 반영해서 시작 능력치를 만듦
 	max_hp = 100.0 + 10.0 * GameData.tree_level("hp")
 	power = 1.0 + 0.05 * GameData.tree_level("power")
-	speed = 120.0
+	speed = 85.0   # v0.7: 화면이 1.5배 커져서 이동이 빨라 보였음 → 낮춤
 	dash_cooldown = DASH_COOLDOWN * (1.0 - 0.08 * GameData.tree_level("dash"))
 	lives = 0
 	if "crescent" in GameData.owned_decor:
@@ -264,9 +266,18 @@ func _process(delta: float) -> void:
 	var old := position
 	if dash_time > 0.0:
 		dash_time -= delta
-		position += dash_dir * DASH_SPEED * delta
+		# 대시: 벽·조형물은 못 뚫지만 낭떠러지 위는 날아서 건너감
+		position = main.room_map.sweep(position, main.clamp_to_arena(position + dash_dir * DASH_SPEED * delta, RADIUS + 2), RADIUS, true)
 		_dash_trail(old)
+		# 대시가 끝나는데 아직 낭떠러지 위라면 땅에 닿을 때까지 조금 더 날아감
+		if dash_time <= 0.0 and main.room_map.is_gap(position):
+			if position.distance_to(old) > 0.5 and dash_extra < 0.2:
+				dash_time = delta
+				dash_extra += delta
+			else:
+				position = last_ground   # 더 못 가면 마지막으로 밟은 땅으로
 		if dash_time <= 0.0:
+			dash_extra = 0.0
 			dash_attack_window = 0.15
 			_dash_end()
 		main.spawn_effect("after", position, {"flip": main.floor_dir_to_screen(dash_dir).x > 0})
@@ -274,9 +285,12 @@ func _process(delta: float) -> void:
 		var slow := 0.25 if anim.begins_with("attack") and anim_lock > 0.0 else 1.0   # 휘두르는 동안은 거의 멈춤
 		position += move * speed * slow * delta
 
-	# 벽·소품·낭떠러지에 막힘 + 방 밖으로 못 나감
-	position = main.clamp_to_arena(position, RADIUS + 2)
-	position = main.room_map.resolve(old, position, RADIUS)
+	# 벽·소품·낭떠러지에 막힘 + 방 밖으로 못 나감 (대시 중에는 위에서 따로 처리)
+	if dash_time <= 0.0:
+		position = main.clamp_to_arena(position, RADIUS + 2)
+		position = main.room_map.resolve(old, position, RADIUS)
+		if not main.room_map.is_gap(position):
+			last_ground = position
 
 	# 불씨 바닥: 밟고 있으면 0.5초마다 피해 (대시 중엔 안 받음)
 	hazard_tick = max(hazard_tick - delta, 0.0)
@@ -320,7 +334,7 @@ func _process(delta: float) -> void:
 	if swing_left > 0.0:
 		swing_left -= delta
 		var step_px: float = [10.0, 10.0, 16.0][swing_step] * delta / swing_total
-		position = main.room_map.resolve(position, main.clamp_to_arena(position + swing_aim * step_px, RADIUS + 2), RADIUS)
+		position = main.room_map.sweep(position, main.clamp_to_arena(position + swing_aim * step_px, RADIUS + 2), RADIUS)
 		if swing_left <= 0.0:
 			_melee_hit(swing_step, swing_aim)
 	if Input.is_action_just_pressed("skill_1"):
@@ -364,7 +378,7 @@ func _melee_attack() -> void:
 	var best = null
 	for e in get_tree().get_nodes_in_group("enemies"):
 		var d: Vector2 = e.position - position
-		if d.length() < 70.0 and absf(aim.angle_to(d)) < deg_to_rad(70.0):
+		if d.length() < 80.0 and absf(aim.angle_to(d)) < deg_to_rad(75.0):
 			if best == null or d.length() < (best.position - position).length():
 				best = e
 	if best != null:
@@ -389,11 +403,11 @@ func _melee_attack() -> void:
 func _melee_hit(step: int, aim: Vector2) -> void:
 	var attack_step := step
 	var damages := [10.0, 10.0, 18.0]
-	var ranges := [26.0, 26.0, 32.0]
+	var ranges := [36.0, 36.0, 44.0]   # v0.7: 범위 넓힘 (칼이 적에게 닿지 않던 문제)
 	var range_mult: float = weapon["reach"] * (1.0 + 0.2 * lv("sun_edge"))
 	var dmg: float = damages[attack_step] * power * weapon["dmg"]
 	var reach: float = ranges[attack_step] * range_mult
-	var knock := (110.0 if attack_step < 2 else 240.0) * (1.0 + 0.4 * lv("wave_slash"))
+	var knock := (45.0 if attack_step < 2 else 240.0)   # 1·2타는 살짝만 밀어서 다음 타도 맞게 * (1.0 + 0.4 * lv("wave_slash"))
 	var el := attack_element()
 	if el == "fire":
 		dmg += 4.0 * lv("fire_slash") * 0.5
@@ -454,7 +468,7 @@ func _dash_attack() -> void:
 	dash_attack_window = 0.0
 	var dir := dash_dir
 	var start := position
-	position = main.room_map.resolve(position, main.clamp_to_arena(position + dir * 22.0, RADIUS + 2), RADIUS)
+	position = main.room_map.sweep(position, main.clamp_to_arena(position + dir * 22.0, RADIUS + 2), RADIUS)
 	var hit_any := false
 	for e in get_tree().get_nodes_in_group("enemies"):
 		# 찌르기 선(start → 앞으로 40픽셀)에 가까운 적
@@ -489,7 +503,7 @@ func cast_q() -> void:
 		# 저승창: 앞으로 크게 돌진하며 찌르기
 		dash_dir = aim
 		var start := position
-		position = main.room_map.resolve(position, main.clamp_to_arena(position + aim * 60.0, RADIUS + 2), RADIUS)
+		position = main.room_map.sweep(position, main.clamp_to_arena(position + aim * 60.0, RADIUS + 2), RADIUS)
 		for e in get_tree().get_nodes_in_group("enemies"):
 			var to_e: Vector2 = e.position - start
 			if to_e.dot(aim) > -4.0 and to_e.dot(aim) < 70.0 and absf(to_e.cross(aim)) < 12.0 + e.radius:

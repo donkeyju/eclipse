@@ -115,6 +115,7 @@ func _build_room(layout: String) -> void:
 	camera.limit_top = int(to_screen(ARENA.position).y - 90)
 	camera.limit_bottom = int(to_screen(ARENA.end).y + 50)
 	player.position = room_map.start_pos
+	player.last_ground = room_map.start_pos
 	camera.position = to_screen(player.position)
 	camera.reset_smoothing()
 

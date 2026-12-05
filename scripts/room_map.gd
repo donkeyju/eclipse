@@ -121,7 +121,7 @@ const LAYOUTS := {
 		"#,,,,,,,,,,,,",
 		"#..3..,..4...",
 		"#.....,......",
-		"#.d...,...5..",
+		"#.....,...5..",
 		"#..6..,......",
 		"#.....S......",
 	],
@@ -263,19 +263,42 @@ func char_at(c: Vector2i) -> String:
 
 
 # 이 칸을 지나갈 수 없나? (벽, 소품, 낭떠러지, 게이트 자리)
-func blocked_cell(c: Vector2i) -> bool:
+# fly = true 이면 낭떠러지(빈칸)는 지나갈 수 있음 (대시로 건너뛰기). 벽·소품은 그래도 막힘
+func blocked_cell(c: Vector2i, fly := false) -> bool:
 	var ch := char_at(c)
+	if fly and ch == " " and c.x >= 0 and c.y >= 0 and c.x < w and c.y < h:
+		return false
 	if ch == "G":
 		return not gates_open   # 문이 열리면 지나갈 수 있음
 	return ch in ["#", " ", "t", "T", "d", "f", "w", "s", "h", "M", "1", "2", "3", "4", "5", "6"]
 
 
 # 원(위치 + 반지름)이 막힌 칸에 걸리나?
-func blocked(p: Vector2, r: float) -> bool:
+func blocked(p: Vector2, r: float, fly := false) -> bool:
 	for off in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r), Vector2.ZERO]:
-		if blocked_cell(cell_of(p + off)):
+		if blocked_cell(cell_of(p + off), fly):
 			return true
 	return false
+
+
+# 발밑이 낭떠러지인가? (방 안의 빈칸)
+func is_gap(p: Vector2) -> bool:
+	var c := cell_of(p)
+	return c.x >= 0 and c.y >= 0 and c.x < w and c.y < h and grid[c.y][c.x] == " "
+
+
+# 빠르게 멀리 움직일 때: 4픽셀씩 나눠서 움직여 벽을 뚫고 지나가지 않게 함
+func sweep(old: Vector2, new: Vector2, r: float, fly := false) -> Vector2:
+	var dist := old.distance_to(new)
+	var steps := maxi(1, int(ceil(dist / 4.0)))
+	var pos := old
+	for i in steps:
+		var nxt := old.lerp(new, float(i + 1) / steps)
+		var got := resolve(pos, nxt, r, fly)
+		if got.distance_to(nxt) > 0.5:
+			return got   # 벽에 막힘 → 거기서 멈춤
+		pos = got
+	return pos
 
 
 # 불씨 바닥은 3.5초마다 한 번씩 불길이 치솟아요. 불길이 높을 때(3, 4번 그림)만 피해를 줍니다.
@@ -304,16 +327,16 @@ func is_hazard(p: Vector2) -> bool:
 
 
 # 움직이려는 곳이 막혔으면 벽을 따라 미끄러지게 (x만, y만 따로 시도)
-func resolve(old: Vector2, new: Vector2, r: float) -> Vector2:
-	if not blocked(new, r):
+func resolve(old: Vector2, new: Vector2, r: float, fly := false) -> Vector2:
+	if not blocked(new, r, fly):
 		return new
 	var try_x := Vector2(new.x, old.y)
-	if not blocked(try_x, r):
+	if not blocked(try_x, r, fly):
 		return try_x
 	var try_y := Vector2(old.x, new.y)
-	if not blocked(try_y, r):
+	if not blocked(try_y, r, fly):
 		return try_y
-	if blocked(old, r):
+	if blocked(old, r, fly):
 		return _nearest_free(old, r)
 	return old
 

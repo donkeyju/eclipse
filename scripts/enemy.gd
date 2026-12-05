@@ -16,10 +16,10 @@ class_name Enemy
 extends Node2D
 
 const STATS := {
-	"slime":  {"hp": 30.0, "speed": 48.0, "radius": 9.0, "dmg": 10.0},
-	"archer": {"hp": 24.0, "speed": 40.0, "radius": 9.0, "dmg": 8.0},
-	"brute":  {"hp": 70.0, "speed": 34.0, "radius": 12.0, "dmg": 18.0},
-	"boss":   {"hp": 900.0, "speed": 32.0, "radius": 20.0, "dmg": 22.0},
+	"slime":  {"hp": 30.0, "speed": 34.0, "radius": 9.0, "dmg": 10.0},
+	"archer": {"hp": 24.0, "speed": 30.0, "radius": 9.0, "dmg": 8.0},
+	"brute":  {"hp": 70.0, "speed": 26.0, "radius": 12.0, "dmg": 18.0},
+	"boss":   {"hp": 900.0, "speed": 26.0, "radius": 20.0, "dmg": 22.0},
 }
 
 var main
@@ -188,7 +188,7 @@ func _brute_ai(player, slow: float, delta: float) -> void:
 				ai_state = "charge"
 				ai_timer = 0.45
 		"charge":
-			position += charge_dir * 270.0 * slow * delta   # v0.6: 더 빠르고 날카로운 돌진
+			position += charge_dir * 210.0 * slow * delta   # v0.6: 더 빠르고 날카로운 돌진
 			if ai_timer <= 0.0:
 				ai_state = "move"
 				ai_timer = 1.3
@@ -222,7 +222,7 @@ func _boss_ai(player, slow: float, delta: float) -> void:
 						ai_state = "move"
 						ai_timer = 2.5
 		"charge":
-			position += charge_dir * 170.0 * slow * delta
+			position += charge_dir * 140.0 * slow * delta
 			if ai_timer <= 0.0:
 				ai_state = "move"
 				ai_timer = 2.0

@@ -96,7 +96,7 @@ var small_font: Font
 
 # 게임 기본 속도 (히트스톱이 끝나면 이 값으로 돌아감. 테스트할 때만 바꿈)
 var base_time_scale := 1.0
-const VERSION := "v0.6"
+const VERSION := "v0.7"
 var dev_mode := false        # 개발자 모드 (?dev=1 / --dev / F12)
 
 # 마우스로 조준 중인지 (터치/키보드만 쓰면 false → 이동 방향으로 조준)
@@ -214,9 +214,9 @@ const BAKSI_TREE := {
 # 무기: 신물 조각을 모으면 열림. (그림은 아직 검 하나 → 창도 검 그림으로 보임)
 const WEAPONS := {
 	"sword": {"name": "월광검", "desc": "빠른 3연타, 넓은 베기", "shards": 0,
-		"dmg": 1.0, "reach": 1.0, "arc": 65.0, "speed": 1.0},
+		"dmg": 1.0, "reach": 1.0, "arc": 80.0, "speed": 1.0},
 	"spear": {"name": "저승창", "desc": "멀리 찌르기, 좁고 묵직함", "shards": 2,
-		"dmg": 1.25, "reach": 1.5, "arc": 25.0, "speed": 0.8},
+		"dmg": 1.25, "reach": 1.4, "arc": 32.0, "speed": 0.8},
 }
 
 # 장식: 영혼석으로 구매 (재화는 임시로 영혼석. 나중에 바뀔 수 있음)
