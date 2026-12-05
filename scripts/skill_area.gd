@@ -60,7 +60,8 @@ func setup_tide(_main, pos: Vector2, max_r: float, dmg: float) -> void:
 
 func _enemies_inside(r: float) -> Array:
 	var list := []
-	for e in get_tree().get_nodes_in_group("enemies"):
+	# main.get_tree() 를 씀: 이 노드가 아직 화면(트리)에 붙기 전에 불려도 안전하게
+	for e in main.get_tree().get_nodes_in_group("enemies"):
 		if position.distance_to(e.position) < r + e.radius:
 			list.append(e)
 	return list
@@ -79,7 +80,7 @@ func _process(delta: float) -> void:
 					if is_instance_valid(e) and e.hp > 0.0:
 						e.take_hit(damage * 0.3, "lightning", Vector2.ZERO)
 				main.spawn_effect("burst", position, {"radius": radius, "color": Color("ff9b3d")})
-				main.spawn_effect("bolt", Vector2.ZERO, {"points": [position + Vector2(0, -200), position + Vector2(5, -100), position], "color": Color("fff3a0")})
+				main.spawn_effect("bolt", Vector2.ZERO, {"points": [position, position], "sky": true, "color": Color("fff3a0")})
 				main.shake(3.0)
 				Sfx.play("boom")
 		"cloud":

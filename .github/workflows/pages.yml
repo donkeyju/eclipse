@@ -1,0 +1,59 @@
+# GitHub Pages 자동 배포
+# main 브랜치에 올릴 때마다: Godot 로 웹 버전을 만들고 → GitHub Pages 에 올립니다.
+# 결과 주소: https://donkeyju.github.io/eclipse/
+name: 웹 미리보기 배포
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:   # Actions 탭에서 손으로 다시 돌릴 수도 있음
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot 와 웹 내보내기 템플릿 받기
+        run: |
+          V=${GODOT_VERSION}
+          curl -sL --retry 5 --retry-all-errors -o godot.zip https://github.com/godotengine/godot/releases/download/${V}-stable/Godot_v${V}-stable_linux.x86_64.zip
+          unzip -q godot.zip && mv Godot_v${V}-stable_linux.x86_64 godot
+          curl -sL --retry 5 --retry-all-errors -o tpl.tpz https://github.com/godotengine/godot/releases/download/${V}-stable/Godot_v${V}-stable_export_templates.tpz
+          # 웹(스레드 없음) 템플릿만 꺼내서 Godot 가 찾는 폴더에 넣음
+          unzip -q -j tpl.tpz "templates/web_nothreads_*" "templates/version.txt" -d tpl
+          mkdir -p ~/.local/share/godot/export_templates/${V}.stable
+          mv tpl/* ~/.local/share/godot/export_templates/${V}.stable/
+
+      - name: 웹 버전 만들기
+        run: |
+          mkdir -p build/web
+          ./godot --headless --import --path . || true
+          ./godot --headless --path . --export-release "Web" build/web/index.html
+          ls -la build/web
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

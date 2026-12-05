@@ -109,6 +109,7 @@ func _process(delta: float) -> void:
 			position += d.normalized() * (min_d - d.length()) * 0.5
 
 	position = main.clamp_to_arena(position, radius)
+	z_index = int(position.x + position.y)
 
 	# 몸통 박치기 피해
 	if position.distance_to(player.position) < radius + Player.RADIUS:
@@ -220,11 +221,11 @@ func take_hit(dmg: float, element: String, knock: Vector2, show_text: bool = tru
 	knock_vel += knock * (0.25 if kind == "boss" else 1.0)
 	if show_text:
 		var col: Color = Color.WHITE if element == "" else GameData.ELEMENTS[element]["color"]
-		main.spawn_effect("text", position + Vector2(randf_range(-4, 4), -radius - 6), {"text": str(int(dmg)), "color": col})
+		main.spawn_effect("text", position, {"text": str(int(dmg)), "color": col})
 	else:
-		main.spawn_effect("text", position + Vector2(0, -radius - 4), {"text": str(int(dmg)), "color": Color("ff9b3d"), "small": true})
+		main.spawn_effect("text", position, {"text": str(int(dmg)), "color": Color("ff9b3d"), "small": true})
 	if reaction != "":
-		main.spawn_effect("text", position + Vector2(0, -radius - 16), {"text": reaction + "!", "color": Color("ffffff"), "big": true})
+		main.spawn_effect("text", position, {"lift": 12.0, "text": reaction + "!", "color": Color("ffffff"), "big": true})
 	if hp <= 0.0:
 		die()
 
@@ -274,11 +275,15 @@ func die() -> void:
 
 
 func _draw() -> void:
-	draw_circle(Vector2(0, radius * 0.8), radius * 0.9, Color(0, 0, 0, 0.35))
-	# 맞으면 옆으로 납작 → 원래대로 (draw_set_transform 으로 그림 크기를 바꿈)
+	# 그림자 (바닥)
+	draw_circle(Vector2.ZERO, radius * 0.9, Color(0, 0, 0, 0.35))
+	# 맞으면 옆으로 납작 → 원래대로. counter 로 똑바로 세우고 크기도 바꿈
 	var sq := squash * 0.3
-	draw_set_transform(Vector2(0, radius * 0.8 * sq), 0.0, Vector2(1.0 + sq, 1.0 - sq))
-	var flip: bool = main.player.position.x < position.x
+	var up: Transform2D = main.counter
+	var base := Vector2(0, -radius * 0.9)   # 그림 가운데를 발밑보다 위로
+	var squash_t := Transform2D(0.0, Vector2(1.0 + sq, 1.0 - sq), 0.0, Vector2(0, radius * 0.9 * sq))
+	draw_set_transform_matrix(up * squash_t)
+	var flip: bool = main.floor_dir_to_screen(main.player.position - position).x < 0
 	var shake := Vector2.ZERO
 	if ai_state == "windup" or ai_state == "aim":
 		shake = Vector2(randf_range(-1, 1), 0)   # 공격 직전 부들부들
@@ -290,24 +295,25 @@ func _draw() -> void:
 		f = 0.6
 	match kind:
 		"slime":
-			PixelArt.draw_sprite(self, PixelArt.SLIME, PixelArt.SLIME_PAL, shake, 1.0, flip, f, tint)
+			PixelArt.draw_sprite(self, PixelArt.SLIME, PixelArt.SLIME_PAL, base + shake, 1.0, flip, f, tint)
 		"archer":
-			PixelArt.draw_sprite(self, PixelArt.ARCHER, PixelArt.ARCHER_PAL, shake, 1.0, flip, f, tint)
+			PixelArt.draw_sprite(self, PixelArt.ARCHER, PixelArt.ARCHER_PAL, base + shake, 1.0, flip, f, tint)
 		"brute":
-			PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BRUTE_PAL, shake, 1.0, flip, f, tint)
+			PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BRUTE_PAL, base + shake, 1.0, flip, f, tint)
 		"boss":
-			PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BOSS_PAL, shake, 2.0, flip, f, tint)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BOSS_PAL, base * 1.6 + shake, 2.0, flip, f, tint)
+	draw_set_transform_matrix(up)
+	var top := -radius * (4.0 if kind == "boss" else 2.0) - 4.0   # 머리 위 높이
 	# 원소 상태 아이콘 (머리 위 작은 점)
 	var icons := []
 	if burn > 0.0: icons.append(GameData.ELEMENTS["fire"]["color"])
 	if charged > 0.0: icons.append(GameData.ELEMENTS["lightning"]["color"])
 	if wet > 0.0: icons.append(GameData.ELEMENTS["water"]["color"])
 	for i in icons.size():
-		draw_rect(Rect2(Vector2(-icons.size() * 2 + i * 4, -radius - 6), Vector2(3, 3)), icons[i])
+		draw_rect(Rect2(Vector2(-icons.size() * 2 + i * 4, top - 4), Vector2(3, 3)), icons[i])
 	if stun > 0.0:
-		draw_string(GameData.small_font, Vector2(-6, -radius - 8), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ffe14d"))
+		draw_string(GameData.small_font, Vector2(-5, top - 6), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ffe14d"))
 	# 작은 체력바 (보스는 화면 위에 큰 바)
 	if kind != "boss" and hp < max_hp:
-		draw_rect(Rect2(-radius, radius + 2, radius * 2, 2), Color("301018"))
-		draw_rect(Rect2(-radius, radius + 2, radius * 2 * hp / max_hp, 2), Color("e04050"))
+		draw_rect(Rect2(-radius, 4, radius * 2, 2), Color("301018"))
+		draw_rect(Rect2(-radius, 4, radius * 2 * hp / max_hp, 2), Color("e04050"))

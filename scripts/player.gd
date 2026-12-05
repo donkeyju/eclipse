@@ -1,6 +1,6 @@
 # player.gd
 # ---------------------------------------------------------------
-# 주인공(원소 검객)입니다.
+# 주인공입니다. (지금은 검을 든 모습. 나중에 무기가 활·창 등으로 바뀔 수 있음)
 #   - 이동: WASD / 방향키
 #   - 공격: J 또는 마우스 왼쪽 (3타 콤보 베기)
 #   - 대시: Space / Shift (대시 중 무적)
@@ -78,13 +78,17 @@ func _process(delta: float) -> void:
 		skill_cd[el] = max(skill_cd[el] - delta, 0.0)
 
 	# --- 이동 입력 ---
-	var move := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var move_screen := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	# 화면 기준 방향을 바닥 좌표 방향으로 바꿈 (위 키 = 화면 위쪽으로 걸어감)
+	var move := Vector2.ZERO
+	if move_screen.length() > 0.1:
+		move = main.screen_dir_to_floor(move_screen).normalized() * min(move_screen.length(), 1.0)
 	if move.length() > 0.1:
 		facing = move.normalized()
 		walk_time += delta
 	# 조준: 마우스를 쓰면 마우스 쪽, 아니면 보고 있는 방향
 	if GameData.mouse_aim:
-		var to_mouse := get_global_mouse_position() - global_position
+		var to_mouse: Vector2 = main.world.get_local_mouse_position() - position
 		if to_mouse.length() > 2.0:
 			aim = to_mouse.normalized()
 	else:
@@ -95,7 +99,7 @@ func _process(delta: float) -> void:
 		position += dash_dir * DASH_SPEED * delta
 		if dash_time <= 0.0:
 			dash_attack_window = 0.15
-		main.spawn_effect("after", position, {"flip": dash_dir.x < 0})
+		main.spawn_effect("after", position, {"flip": main.floor_dir_to_screen(dash_dir).x < 0})
 	else:
 		position += move * speed * delta
 
@@ -121,6 +125,7 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("combo"):
 		cast_combo()
 
+	z_index = int(position.x + position.y)   # 화면 아래쪽(바닥 x+y 가 큰 쪽)일수록 앞에 그림
 	queue_redraw()
 
 
@@ -282,7 +287,7 @@ func take_damage(amount: float) -> void:
 	main.shake(4.0)
 	main.hitstop(0.08)
 	Sfx.play("hurt", 0.0)
-	main.spawn_effect("text", position + Vector2(0, -12), {"text": str(int(amount)), "color": Color("ff5050")})
+	main.spawn_effect("text", position, {"text": str(int(amount)), "color": Color("ff5050")})
 	if hp <= 0.0:
 		hp = 0.0
 		dead = true
@@ -295,17 +300,21 @@ func heal(amount: float) -> void:
 
 # ===== 그리기 =====
 func _draw() -> void:
-	# 그림자
-	draw_circle(Vector2(0, 6), 5.0, Color(0, 0, 0, 0.35))
+	# 그림자 (바닥에 그림 → 자동으로 납작한 타원)
+	draw_circle(Vector2.ZERO, 5.0, Color(0, 0, 0, 0.35))
+	# 여기부터는 똑바로 선 그림 (아이소메트릭 비틀림을 되돌림)
+	draw_set_transform_matrix(main.counter)
 	# 무적일 때 깜빡임
 	if invuln > 0.0 and dash_time <= 0.0 and int(invuln * 20) % 2 == 0:
 		return
+	var screen_facing: Vector2 = main.floor_dir_to_screen(facing)
+	var screen_aim: Vector2 = main.floor_dir_to_screen(aim).normalized()
 	var bob := Vector2(0, -1) if int(walk_time * 8) % 2 == 0 else Vector2.ZERO
-	PixelArt.draw_sprite(self, PixelArt.HERO, PixelArt.HERO_PAL, Vector2(0, -1) + bob, 1.0, facing.x < 0, hurt_flash * 4.0)
+	PixelArt.draw_sprite(self, PixelArt.HERO, PixelArt.HERO_PAL, Vector2(0, -7) + bob, 1.0, screen_facing.x < 0, hurt_flash * 4.0)
 	# 칼 (조준 방향으로)
-	var hand := aim * 6.0 + Vector2(0, 1)
-	draw_line(hand, hand + aim * 8.0, Color("dfe8f5"), 1.0)
+	var hand := screen_aim * 6.0 + Vector2(0, -5)
+	draw_line(hand, hand + screen_aim * 8.0, Color("dfe8f5"), 1.0)
 	# 원소를 가졌으면 발밑에 작은 원소 점 표시
 	for i in slots.size():
 		var col: Color = GameData.ELEMENTS[slots[i]]["color"]
-		draw_rect(Rect2(Vector2(-4 + i * 6, 8), Vector2(2, 2)), col)
+		draw_rect(Rect2(Vector2(-4 + i * 6, 2), Vector2(2, 2)), col)

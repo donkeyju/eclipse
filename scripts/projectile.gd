@@ -67,10 +67,13 @@ func _hit() -> void:
 
 
 func _draw() -> void:
+	draw_circle(Vector2.ZERO, 2.5, Color(0, 0, 0, 0.3))   # 바닥 그림자
+	draw_set_transform_matrix(main.counter)               # 탄은 공중에 떠 있게 똑바로
+	var lift := Vector2(0, -7)
 	if team == "player" and element == "fire":
-		draw_circle(Vector2.ZERO, 4.0, Color("ff6a2a"))
-		draw_circle(Vector2.ZERO, 2.0, Color("fff0a0"))
+		draw_circle(lift, 4.0, Color("ff6a2a"))
+		draw_circle(lift, 2.0, Color("fff0a0"))
 	else:
 		# 적 탄: 보라색 네모 (픽셀 느낌)
-		draw_rect(Rect2(-2, -2, 4, 4), Color("c050ff"))
-		draw_rect(Rect2(-1, -1, 2, 2), Color("ffd0ff"))
+		draw_rect(Rect2(lift + Vector2(-2, -2), Vector2(4, 4)), Color("c050ff"))
+		draw_rect(Rect2(lift + Vector2(-1, -1), Vector2(2, 2)), Color("ffd0ff"))

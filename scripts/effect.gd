@@ -13,6 +13,8 @@ var kind := "burst"
 var life := 0.3
 var max_life := 0.3
 var data := {}
+# 캐릭터처럼 똑바로 세워 그릴 때 쓰는 "되돌리기 변환" (main.gd 의 counter 와 같음)
+const COUNTER := Transform2D(Vector2(0.5, -0.5), Vector2(1.0, 1.0), Vector2.ZERO)
 
 
 func setup(_kind: String, pos: Vector2, _data: Dictionary) -> void:
@@ -25,15 +27,21 @@ func setup(_kind: String, pos: Vector2, _data: Dictionary) -> void:
 	}
 	life = data.get("life", default_life.get(kind, 0.3))
 	max_life = life
-	# 번개는 지그재그 모양을 한 번만 만들어 둠
+	# 번개는 지그재그 모양을 한 번만 만들어 둠 (화면 좌표로 바꿔서 → 공중에서 번쩍)
 	if kind == "bolt":
 		var jagged := []
-		var pts: Array = data["points"]
+		var pts: Array = []
+		for p in data["points"]:
+			pts.append(Vector2(p.x - p.y, (p.x + p.y) * 0.5) + Vector2(0, -6))   # 바닥 → 화면
+		if data.get("sky", false):
+			pts[0] = pts[pts.size() - 1] + Vector2(randf_range(-10, 10), -160)   # 하늘에서 내리꽂힘
 		for i in range(pts.size() - 1):
 			var a: Vector2 = pts[i]
 			var b: Vector2 = pts[i + 1]
 			jagged.append(a)
 			var normal := (b - a).orthogonal().normalized()
+			if (b - a).length() < 0.01:
+				normal = Vector2.RIGHT
 			for s in range(1, 4):
 				jagged.append(a.lerp(b, s / 4.0) + normal * randf_range(-5, 5))
 		jagged.append(pts[pts.size() - 1])
@@ -42,8 +50,6 @@ func setup(_kind: String, pos: Vector2, _data: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	life -= delta
-	if kind == "text":
-		position.y -= 18.0 * delta
 	if life <= 0.0:
 		queue_free()
 	queue_redraw()
@@ -73,6 +79,7 @@ func _draw() -> void:
 			col.a = 1.0 - t
 			draw_arc(Vector2.ZERO, r, 0, TAU, 32, col, 2.0)
 		"bolt":
+			draw_set_transform_matrix(COUNTER)
 			col.a = 1.0 - t * 0.7
 			draw_polyline(data["jagged"], col, 2.0)
 			draw_polyline(data["jagged"], Color(1, 1, 1, col.a), 1.0)
@@ -80,15 +87,18 @@ func _draw() -> void:
 			col.a = (1.0 - t) * 0.8
 			draw_circle(Vector2.ZERO, data["radius"] * (0.5 + 0.5 * t), col)
 		"text":
+			draw_set_transform_matrix(COUNTER)
+			var lift: float = 16.0 + data.get("lift", 0.0) + t * 10.0
 			var f: Font = GameData.font if data.get("big", false) else GameData.small_font
 			var size: int = 12 if data.get("big", false) else 10
 			var text: String = data["text"]
 			var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 			col.a = 1.0 - t * t
-			draw_string(f, Vector2(-w / 2 + 1, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, col.a))
-			draw_string(f, Vector2(-w / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+			draw_string(f, Vector2(-w / 2 + 1, 1 - lift), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, col.a))
+			draw_string(f, Vector2(-w / 2, -lift), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 		"after":
-			PixelArt.draw_sprite(self, PixelArt.HERO, PixelArt.HERO_PAL, Vector2(0, -1), 1.0, data.get("flip", false), 0.0, Color(0.6, 0.8, 1.0, 0.5 * (1.0 - t)))
+			draw_set_transform_matrix(COUNTER)
+			PixelArt.draw_sprite(self, PixelArt.HERO, PixelArt.HERO_PAL, Vector2(0, -7), 1.0, data.get("flip", false), 0.0, Color(0.6, 0.8, 1.0, 0.5 * (1.0 - t)))
 		"spawn":
 			var a := 0.4 + 0.4 * sin(t * 20.0)
 			draw_arc(Vector2.ZERO, 10.0 * (1.0 - t) + 2, 0, TAU, 16, Color(1, 0.3, 0.4, a), 1.0)

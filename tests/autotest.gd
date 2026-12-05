@@ -40,8 +40,9 @@ func _process(delta: float) -> void:
 		Input.action_release(a)
 	if enemies.size() > 0:
 		var target = enemies[0]
-		var d: Vector2 = target.position - p.position
-		if d.length() > 20:
+		var d0: Vector2 = target.position - p.position
+		var d: Vector2 = main.floor_dir_to_screen(d0)   # 화면 기준 방향으로 바꿔서 키 입력
+		if d0.length() > 20:
 			if d.x > 2: Input.action_press("move_right")
 			if d.x < -2: Input.action_press("move_left")
 			if d.y > 2: Input.action_press("move_down")

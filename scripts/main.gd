@@ -9,7 +9,19 @@
 # ---------------------------------------------------------------
 extends Node2D
 
-const ARENA := Rect2(16, 30, 560, 330)   # 싸우는 공간 (x, y, 너비, 높이) — 화면보다 커서 카메라가 따라다님
+const ARENA := Rect2(0, 0, 340, 340)     # 싸우는 공간 (게임 속 "바닥 좌표", 정사각형)
+
+# ===== 아이소메트릭(대각선 시점) =====
+# 게임 계산은 위에서 내려다본 "바닥 좌표"로 하고, 화면에 그릴 때만 마름모 모양으로 비틉니다.
+#   바닥에서 오른쪽(x+1) → 화면에서 오른쪽 아래 (1, 0.5)
+#   바닥에서 아래쪽(y+1) → 화면에서 왼쪽 아래  (-1, 0.5)
+# world 노드에 이 변환을 걸어 두면 바닥·그림자·장판은 자동으로 대각선이 됩니다.
+# 캐릭터 그림은 똑바로 서 있어야 하므로 counter(되돌리는 변환)를 써서 다시 세웁니다.
+const ISO_X := Vector2(1, 0.5)
+const ISO_Y := Vector2(-1, 0.5)
+var iso := Transform2D(ISO_X, ISO_Y, Vector2.ZERO)
+var counter := Transform2D(ISO_X, ISO_Y, Vector2.ZERO).affine_inverse()
+var world: Node2D
 const CAMERA_ZOOM := 1.5                  # 1.5배 확대 → 캐릭터가 크게 보임
 const MAX_ROOMS := 5
 
@@ -40,15 +52,21 @@ var hitstop_end_ms := 0   # 히트스톱이 끝나는 시각 (밀리초)
 
 func _ready() -> void:
 	randomize()
+	world = Node2D.new()
+	world.transform = iso
+	add_child(world)
+
 	arena = Arena.new()
 	arena.rect = ARENA
-	add_child(arena)
+	arena.main = self
+	arena.z_index = -100
+	world.add_child(arena)
 
-	entities = Node2D.new()
-	entities.y_sort_enabled = true   # 아래쪽에 있는 것이 앞에 그려지도록
-	add_child(entities)
+	entities = Node2D.new()   # 앞뒤 순서는 각자 z_index 로 정함 (화면 아래쪽일수록 앞)
+	world.add_child(entities)
 	effects = Node2D.new()
-	add_child(effects)
+	effects.z_index = 2000    # 효과는 항상 캐릭터보다 앞에
+	world.add_child(effects)
 
 	player = Player.new()
 	player.main = self
@@ -59,10 +77,11 @@ func _ready() -> void:
 	camera.zoom = Vector2(CAMERA_ZOOM, CAMERA_ZOOM)
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 8.0
-	camera.limit_left = int(ARENA.position.x - 12)
-	camera.limit_top = int(ARENA.position.y - 30)
-	camera.limit_right = int(ARENA.end.x + 12)
-	camera.limit_bottom = int(ARENA.end.y + 40)
+	# 카메라가 경기장(마름모) 바깥으로 너무 나가지 않게 제한
+	camera.limit_left = int(to_screen(Vector2(ARENA.position.x, ARENA.end.y)).x - 30)
+	camera.limit_right = int(to_screen(Vector2(ARENA.end.x, ARENA.position.y)).x + 30)
+	camera.limit_top = int(to_screen(ARENA.position).y - 60)
+	camera.limit_bottom = int(to_screen(ARENA.end).y + 40)
 	add_child(camera)
 	camera.make_current()
 
@@ -81,6 +100,7 @@ func start_run() -> void:
 	hud.hide_end()
 	player.reset_stats()
 	player.position = ARENA.get_center()
+	camera.position = to_screen(player.position)
 	camera.reset_smoothing()
 	room = 0
 	revive_used = false
@@ -89,7 +109,7 @@ func start_run() -> void:
 	current_rewards = []
 	for el in GameData.ELEMENTS.keys():
 		current_rewards.append(_element_reward(el))
-	_open_reward("원소 검객 — 시작 원소를 고르세요")
+	_open_reward("일식 : ECLIPSE — 시작 원소를 고르세요")
 
 
 func _process(delta: float) -> void:
@@ -98,7 +118,7 @@ func _process(delta: float) -> void:
 		hitstop_end_ms = 0
 		Engine.time_scale = GameData.base_time_scale
 	# 카메라가 주인공을 따라감
-	camera.position = player.position
+	camera.position = to_screen(player.position)
 	# 화면 흔들림 (카메라를 살짝살짝 움직임)
 	if shake_amount > 0.0:
 		shake_amount = max(shake_amount - 20.0 * delta / Engine.time_scale, 0.0)
@@ -122,8 +142,8 @@ func _next_room() -> void:
 	arena.room = room
 	arena.tile_seed = randi()
 	arena.door_open = false
-	player.position = Vector2(ARENA.get_center().x, ARENA.end.y - 20)
-	camera.position = player.position
+	player.position = ARENA.end - Vector2(40, 40)   # 화면 아래쪽 구석에서 시작
+	camera.position = to_screen(player.position)
 	camera.reset_smoothing()
 	state = "fight"
 	if room == MAX_ROOMS:
@@ -142,7 +162,7 @@ func _spawn_wave(list: Array) -> void:
 			if dist > 70.0 and dist < 190.0:   # 너무 가깝지도, 화면 밖으로 너무 멀지도 않게
 				break
 		if kind == "boss":
-			pos = Vector2(ARENA.get_center().x, ARENA.position.y + 50)
+			pos = ARENA.position + Vector2(90, 90)   # 화면 위쪽 안쪽
 		spawn_effect("spawn", pos, {})
 		pending_spawns += 1
 		# 0.6초 뒤에 진짜 등장 (그 동안 빨간 표시가 보임)
@@ -282,6 +302,20 @@ func _victory() -> void:
 
 
 # ===== 다른 스크립트가 부르는 도우미 함수들 =====
+# 바닥 좌표 → 화면 좌표
+func to_screen(p: Vector2) -> Vector2:
+	return iso * p
+
+
+# 화면에서의 방향(키보드 위/아래/좌/우) → 바닥 좌표의 방향
+func screen_dir_to_floor(v: Vector2) -> Vector2:
+	return counter.basis_xform(v)
+
+
+# 바닥 좌표의 방향 → 화면에서의 방향 (그림 좌우 반전 판단용)
+func floor_dir_to_screen(v: Vector2) -> Vector2:
+	return iso.basis_xform(v)
+
 func clamp_to_arena(pos: Vector2, margin: float) -> Vector2:
 	return Vector2(
 		clamp(pos.x, ARENA.position.x + margin, ARENA.end.x - margin),
