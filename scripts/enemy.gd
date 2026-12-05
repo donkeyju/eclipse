@@ -143,9 +143,13 @@ func _process(delta: float) -> void:
 	wall_slam_cd = max(wall_slam_cd - delta, 0.0)
 	z_index = int(position.x + position.y)
 
-	# 몸통 박치기 피해
-	if position.distance_to(player.position) < radius + Player.RADIUS:
+	# 몸통 박치기 피해 (대시 중인 주인공은 몸을 통과 → 안 맞음)
+	var to_me: Vector2 = position - player.position
+	if to_me.length() < radius + Player.RADIUS and player.dash_time <= 0.0:
 		player.take_damage(contact_dmg)
+		# v0.8: 주인공 몸에 달라붙어 있지 않게 살짝 밀어냄 (붙으면 때리기 어려웠음)
+		var away := to_me.normalized() if to_me.length() > 0.1 else Vector2.RIGHT.rotated(randf() * TAU)
+		knock_vel += away * 90.0
 
 	queue_redraw()
 

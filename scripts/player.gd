@@ -56,7 +56,7 @@ var q_cd := 0.0
 var e_cd := 0.0
 var ult_cd := 0.0
 var lives := 0                # 남은 목숨 (보스를 깨고 고르는 보상에서만 얻음)
-var shield := 0               # 달빛 보호막 남은 횟수 (방마다 다시 채움)
+var shield := 0               # 물 장막 남은 횟수 (방마다 다시 채움)
 var dash_cooldown := DASH_COOLDOWN
 var weapon: Dictionary = GameData.WEAPONS["sword"]
 
@@ -314,7 +314,7 @@ func _process(delta: float) -> void:
 		dash_cd = 0.18   # 연속 대시 사이 최소 간격
 		play_anim("dash", true)
 		anim_flip = main.floor_dir_to_screen(dash_dir).x > 0
-		invuln = max(invuln, DASH_TIME + 0.05)
+		invuln = max(invuln, DASH_TIME + 0.25)   # 대시 끝나고 조금 더 무적 → 적을 지나쳐도 안 맞음
 		attack_cd = 0.0   # 대시로 공격 후딜레이를 끊을 수 있음 (캔슬)
 		Sfx.play("dash")
 	# 공격 입력은 0.25초 동안 기억해 둠 (선입력) → 휘두르는 중에 눌러도 다음 타가 자연스럽게 이어짐
@@ -378,7 +378,7 @@ func _melee_attack() -> void:
 	var best = null
 	for e in get_tree().get_nodes_in_group("enemies"):
 		var d: Vector2 = e.position - position
-		if d.length() < 80.0 and absf(aim.angle_to(d)) < deg_to_rad(75.0):
+		if d.length() < 80.0 and absf(aim.angle_to(d)) < deg_to_rad(55.0):
 			if best == null or d.length() < (best.position - position).length():
 				best = e
 	if best != null:
@@ -417,7 +417,9 @@ func _melee_hit(step: int, aim: Vector2) -> void:
 	var hit_list := []
 	for e in get_tree().get_nodes_in_group("enemies"):
 		var d: Vector2 = e.position - position
-		if d.length() < reach + e.radius and absf(aim.angle_to(d)) < deg_to_rad(weapon["arc"]):
+		# 몸에 딱 붙은 적은 방향과 상관없이 맞음 (붙어 있으면 방향 계산이 엉뚱해지던 문제)
+		var hugging: bool = d.length() < RADIUS + e.radius + 6.0
+		if hugging or (d.length() < reach + e.radius and absf(aim.angle_to(d)) < deg_to_rad(weapon["arc"])):
 			var extra := 1.0
 			if e.wet > 0.0 and lv("spring_slash") > 0:
 				extra += 0.25 * lv("spring_slash")
@@ -676,12 +678,19 @@ func _dash_end() -> void:
 func take_damage(amount: float, from_floor := false) -> void:
 	if invuln > 0.0 or dead:
 		return
-	# 달빛 보호막이 있으면 피해 대신 보호막이 깨짐
+	# 물 장막이 있으면 피해 대신 장막이 터짐
 	if shield > 0 and not from_floor:
 		shield -= 1
+		# 물 장막: 막는 순간 물이 튀어 주변 적을 적시고 밀어냄
+		for e in get_tree().get_nodes_in_group("enemies"):
+			var d: Vector2 = e.position - position
+			if d.length() < 44.0 + e.radius:
+				e.wet = max(e.wet, 3.0)
+				e.knock_vel += d.normalized() * 160.0
+		main.spawn_effect("ring", position, {"radius": 44.0, "color": GameData.ELEMENTS["water"]["color"]})
 		invuln = 0.6
-		main.spawn_effect("ring", position, {"radius": 16.0, "color": Color("c8d8ff")})
-		main.spawn_effect("text", position, {"text": "막음!", "color": Color("c8d8ff")})
+		main.spawn_effect("ring", position, {"radius": 16.0, "color": Color("7cc4ff")})
+		main.spawn_effect("text", position, {"text": "막음!", "color": Color("7cc4ff")})
 		Sfx.play("water", 0.0)
 		return
 	hp -= amount
@@ -692,7 +701,7 @@ func take_damage(amount: float, from_floor := false) -> void:
 		main.shake(1.5)
 	elif amount >= 18.0 and hp > 0.0:
 		# 아주 센 공격(보스 내려찍기 등)은 쓰러졌다가 일어남
-		invuln = 1.1
+		invuln = 1.8
 		play_anim("down", true)
 		anim_lock = anim_length("down")
 		swing_left = 0.0
@@ -701,7 +710,7 @@ func take_damage(amount: float, from_floor := false) -> void:
 		main.spawn_effect("text", position, {"text": str(int(amount)), "color": Color("ff5050"), "big": true})
 		main.spawn_effect("spark", position, {"color": Color("ff5050")})
 	else:
-		invuln = 0.7
+		invuln = 1.5   # v0.8: 맞은 뒤 1.5초 무적 (깜빡임)
 		swing_left = 0.0
 		play_anim("hit", true)
 		main.shake(4.0)

@@ -65,8 +65,8 @@ const BOONS := {
 		"name": "물살 화살", "desc": "E가 꿰뚫는 물살로 바뀜\n피해 +%d%%"},
 	"mist_step":    {"el": "water", "branch": "안개", "slot": "dash", "max": 5, "per": 7,
 		"name": "물안개 걸음", "desc": "대시 끝에 물결\n(물 피해 %d)"},
-	"moon_shield":  {"el": "water", "branch": "안개", "slot": "passive", "max": 5, "per": 1,
-		"name": "달빛 보호막", "desc": "방마다 피해를 막는 보호막\n(Lv1·3·5 에서 1·2·3번)"},
+	"water_veil":  {"el": "water", "branch": "안개", "slot": "passive", "max": 5, "per": 1,
+		"name": "물 장막", "desc": "방마다 피해를 막는 물의 막\n막을 때 주변 적을 적시고 밀침\n(Lv1·3·5 에서 1·2·3번)"},
 	"spring_heal":  {"el": "water", "branch": "샘", "slot": "passive", "max": 5, "per": 8,
 		"name": "생명의 샘", "desc": "방을 깰 때 체력 %d 회복"},
 	"spring_slash": {"el": "water", "branch": "샘", "slot": "attack", "max": 5, "per": 25,
@@ -96,7 +96,7 @@ var small_font: Font
 
 # 게임 기본 속도 (히트스톱이 끝나면 이 값으로 돌아감. 테스트할 때만 바꿈)
 var base_time_scale := 1.0
-const VERSION := "v0.7"
+const VERSION := "v0.8"
 var dev_mode := false        # 개발자 모드 (?dev=1 / --dev / F12)
 
 # 마우스로 조준 중인지 (터치/키보드만 쓰면 false → 이동 방향으로 조준)
@@ -145,11 +145,18 @@ func _add_mouse(action: String, button: MouseButton) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# 마우스를 움직이면 마우스 조준, 화면을 터치하면 이동방향 조준으로 바꿉니다.
-	if event is InputEventMouseMotion:
-		mouse_aim = true
+	# 진짜 마우스를 움직이면 마우스 조준, 화면 터치나 이동 키를 쓰면 이동 방향 조준으로 바꿉니다.
+	# v0.8 버그 수정: 휴대폰에서 터치하면 Godot 가 "가짜 마우스 움직임"도 함께 보내서
+	# 공격 버튼을 누를 때마다 버튼 쪽(오른쪽 아래)으로 조준이 바뀌던 문제 → 가짜 마우스는 무시
+	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if event.relative.length() > 2.0:
+			mouse_aim = true
 	elif event is InputEventScreenTouch:
 		mouse_aim = false
+	elif event is InputEventKey and event.pressed:
+		for a in ["move_left", "move_right", "move_up", "move_down"]:
+			if event.is_action(a):
+				mouse_aim = false
 
 
 # ===== 4) BM(수익화) 자리 — 스텁(가짜 동작) =====

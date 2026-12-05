@@ -181,7 +181,7 @@ func _set_lv(id: String, change: int) -> void:
 		p.boons.erase(id)
 	else:
 		p.boons[id] = n
-	if id == "moon_shield":
+	if id == "water_veil":
 		p.shield = 0 if n == 0 else 1 + int((n - 1) / 2)
 
 

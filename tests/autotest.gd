@@ -11,6 +11,7 @@ var hub_shot := false
 var ult_cheat := false
 var stuck := 0.0
 var dev_done := false
+var drop_done := false
 var talk_i := 0
 var npc_i := 0
 var npc_shots := []
@@ -81,9 +82,9 @@ func _process(delta: float) -> void:
 		for i in main.current_rewards.size():
 			if main.current_rewards[i]["type"] == "ult":
 				idx = i
-		print("room ", main.room, " ", main.state, " pick ", main.current_rewards[idx]["title"])
+		print("room ", main.room, " ", main.state, " pick ", main.current_rewards[idx]["title"], " held=", main.held_elements())
 		main.choose_reward(idx)
-		if main.hud.reward_panel.visible:   # 장터에서 돈이 모자라면 나가기
+		if main.hud.reward_panel.visible and main.state == "shop" and main.current_rewards[-1]["type"] == "leave":   # 장터에서 돈이 모자라면 나가기
 			main.choose_reward(main.current_rewards.size() - 1)
 		if OS.get_environment("ULT") == "1" and main.player.boons.size() > 0 and not ult_cheat:
 			ult_cheat = true
@@ -127,6 +128,24 @@ func _process(delta: float) -> void:
 		return
 	stuck = 0.0
 	if main.state != "fight":
+		return
+	# 원소 2개 제한 시험 (DROPTEST=1): 불·물을 가진 채 번개 카드를 고르면 경고 → 불 버리기
+	if OS.get_environment("DROPTEST") == "1" and main.room == 1 and not drop_done:
+		drop_done = true
+		main.player.boons = {"fire_ball": 3, "wave_slash": 2}
+		main.current_rewards = main._boon_cards("lightning")
+		main.hud.show_rewards("test", main.current_rewards)
+		main.choose_reward(0)
+		print("warning cards: ", main.current_rewards.map(func(c): return c["title"]))
+		main.choose_reward(0)
+		print("after drop: ", main.player.boons, " held=", main.held_elements())
+		var hi := 0
+		for i in 200:
+			main.player.boons = {"fire_ball": 3, "fire_slash": 1}
+			if main._boon_cards("fire")[0]["id"] == "fire_ball":
+				hi += 1
+		print("highest-first ratio: ", hi / 200.0)
+		get_tree().quit()
 		return
 	# 개발자 모드 도구 시험 (DEVTEST=1): 첫 방에서 도구를 차례로 눌러 봄
 	if OS.get_environment("DEVTEST") == "1" and main.room == 1 and not dev_done:

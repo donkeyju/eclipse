@@ -89,7 +89,7 @@ func _on_draw() -> void:
 		c.draw_string(GameData.small_font, Vector2(17, by), "%s Lv%d" % [b["name"], p.boons[id]], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col.lightened(0.2))
 		by += 11.0
 	if p.shield > 0:
-		c.draw_string(GameData.small_font, Vector2(8, by), "보호막 %d" % p.shield, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("c8d8ff"))
+		c.draw_string(GameData.small_font, Vector2(8, by), "물 장막 %d" % p.shield, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("c8d8ff"))
 
 	# 스킬 칸 (화면 아래 왼쪽): Q 평타 스킬 / E 발사 스킬 / R 궁극기
 	var e_names := {"moon_blade": "월광 표창", "fire_ball": "화염구", "bolt_spear": "번개 창", "water_arrow": "물살 화살"}

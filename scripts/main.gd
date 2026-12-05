@@ -239,8 +239,8 @@ func _next_room(reward: Dictionary) -> void:
 	_build_room(layouts[randi() % layouts.size()])
 	state = "fight"
 	player.shield = 0
-	if player.lv("moon_shield") > 0:
-		player.shield = 1 + int((player.lv("moon_shield") - 1) / 2)   # Lv1·3·5 → 1·2·3번
+	if player.lv("water_veil") > 0:
+		player.shield = 1 + int((player.lv("water_veil") - 1) / 2)   # Lv1·3·5 → 1·2·3번
 	hud.show_message("방 %d / %d — 보상: %s" % [room, MAX_ROOMS - 1, Icons.reward_name(reward)], Color.WHITE, 2.0)
 
 
@@ -336,6 +336,8 @@ func _open_gates() -> void:
 		cells = [cells[0]]
 	else:
 		var els: Array = GameData.ELEMENTS.keys()
+		if player.ult != "":
+			els = held_elements()   # 궁극기를 얻은 뒤에는 두 원소가 잠김 → 그 원소 문만
 		els.shuffle()
 		rewards.append({"type": "element", "el": els[0]})   # 하나는 꼭 원소
 		for i in range(1, cells.size()):
@@ -391,6 +393,14 @@ func _boon_cards(el: String) -> Array:
 			pool.append(id)
 	pool.shuffle()
 	var cards := []
+	# v0.8: 50% 확률로 한 장은 "내가 가진 이 원소의 가장 높은 레벨 스킬" (Lv5 두 개를 스테이지 3~4쯤 채우도록)
+	var best_id := ""
+	for id in pool:
+		if player.lv(id) > 0 and (best_id == "" or player.lv(id) > player.lv(best_id)):
+			best_id = id
+	if best_id != "" and randf() < 0.5:
+		pool.erase(best_id)
+		pool.push_front(best_id)
 	for id in pool.slice(0, 3):
 		cards.append(_boon_card(id, 1))
 	# 궁극기: 서로 다른 원소 스킬 두 개가 Lv5면 한 칸이 궁극기로 바뀜
@@ -423,8 +433,32 @@ func _open_reward(title: String) -> void:
 	hud.show_rewards(title, current_rewards)
 
 
+# 지금 가진 원소들 (스킬이 하나라도 있는 원소)
+func held_elements() -> Array:
+	var els := []
+	for id in player.boons.keys():
+		var el: String = GameData.BOONS[id]["el"]
+		if not el in els:
+			els.append(el)
+	return els
+
+
 func choose_reward(index: int) -> void:
 	var r: Dictionary = current_rewards[index]
+	# v0.8: 원소는 한 판에 2개까지. 3번째 원소 스킬을 고르면 먼저 버릴 원소를 고르는 경고 창
+	if r["type"] == "boon":
+		var new_el: String = GameData.BOONS[r["id"]]["el"]
+		var held := held_elements()
+		if not new_el in held and held.size() >= 2:
+			_open_drop_warning(r)
+			return
+	if r["type"] == "drop":
+		_drop_element(r["el"])
+		r = r["pending"]
+	if r["type"] == "drop_cancel":
+		current_rewards = r["back"]
+		hud.show_rewards(drop_back_title, current_rewards)
+		return
 	if r["type"] == "shop_item":
 		if coins < r["price"]:
 			hud.show_message("엽전이 모자라요", Color("ff8080"))
@@ -448,8 +482,8 @@ func _apply_reward(r: Dictionary) -> void:
 	match r["type"]:
 		"boon":
 			player.boons[r["id"]] = player.lv(r["id"]) + r["add"]
-			if r["id"] == "moon_shield":
-				player.shield = 1 + int((player.lv("moon_shield") - 1) / 2)
+			if r["id"] == "water_veil":
+				player.shield = 1 + int((player.lv("water_veil") - 1) / 2)
 			var key := player.ult_ready_key()
 			if player.ult == "" and key != "" and stage >= GameData.ULT_MIN_STAGE:
 				hud.show_message("궁극기 조건 달성! 다음 %s 보상에 궁극기가 나와요" % " / ".join(Array(key.split("+")).map(func(e): return GameData.ELEMENTS[e]["god"])), Color("ffe14d"), 3.0)
@@ -473,6 +507,47 @@ func _apply_reward(r: Dictionary) -> void:
 			GameData.save_game()
 		"leave":
 			pass
+		"skip":
+			add_coins(15)
+
+
+# ===== 원소 버리기 경고 (원소는 2개까지) =====
+var drop_back_title := ""
+
+
+func _open_drop_warning(pending: Dictionary) -> void:
+	var back := current_rewards
+	drop_back_title = hud.reward_title.text
+	var new_el: String = GameData.BOONS[pending["id"]]["el"]
+	var cards := []
+	for el in held_elements():
+		var e: Dictionary = GameData.ELEMENTS[el]
+		var lost := []
+		for id in player.boons.keys():
+			if GameData.BOONS[id]["el"] == el:
+				lost.append("%s Lv%d" % [GameData.BOONS[id]["name"], player.boons[id]])
+		var locked: bool = player.ult != "" and el in player.ult.split("+")
+		if locked:
+			cards.append({"type": "drop_cancel", "back": back, "color": Color(0.45, 0.45, 0.5),
+				"title": "%s 버릴 수 없음" % e["god"], "desc": "궁극기에 쓰는 원소라\n버릴 수 없어요\n(누르면 돌아가기)"})
+		else:
+			cards.append({"type": "drop", "el": el, "pending": pending, "color": e["color"],
+				"title": "⚠ %s 버리기" % e["god"], "desc": "잃는 스킬:\n" + "\n".join(lost)})
+	cards.append({"type": "skip", "color": Color("e8b83a"),
+		"title": "이번 보상 포기", "desc": "원소를 지키고\n대신 엽전 15닢"})
+	cards.append({"type": "drop_cancel", "back": back, "color": Color("909090"),
+		"title": "취소", "desc": "다른 카드 고르기"})
+	current_rewards = cards
+	hud.show_rewards("원소는 2개까지! %s의 힘을 받으려면 하나를 버려야 해요" % GameData.ELEMENTS[new_el]["god"], cards)
+
+
+func _drop_element(el: String) -> void:
+	for id in player.boons.keys():
+		if GameData.BOONS[id]["el"] == el:
+			player.boons.erase(id)
+	if player.lv("water_veil") == 0:
+		player.shield = 0
+	hud.show_message("%s의 힘을 버렸다" % GameData.ELEMENTS[el]["god"], GameData.ELEMENTS[el]["color"], 2.0)
 
 
 # ===== 도깨비 장터 (엽전으로 사기) =====
@@ -480,6 +555,8 @@ func _open_shop() -> void:
 	if state != "shop":
 		return
 	var els: Array = GameData.ELEMENTS.keys()
+	if held_elements().size() >= 2:
+		els = held_elements()   # 원소 2개를 다 채웠으면 가진 원소 스킬만 팜
 	els.shuffle()
 	var boon_pool := []
 	for id in GameData.BOONS.keys():
