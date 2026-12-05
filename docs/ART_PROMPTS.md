@@ -238,3 +238,39 @@ Chapter: burning Jeju village. Make a wall sheet: black basalt stone wall (batda
 Chapter: giant gourd vine in the night sky. Make a floor tile sheet: 6 almost-plain dark woven-vine diamonds with very soft texture, 2 accent tiles with a small leaf, 4 edge tiles with short vines hanging into dark clouds.
 [MAP SPEC]
 ```
+
+---
+
+# 아이콘 요청 (게이트 보상·원소·축복)
+
+게이트 위에 떠서 "이 문 뒤에 무슨 보상이 있는지" 보여 주는 그림입니다. 보상 카드와 화면 아래 스킬 칸에도 같이 씁니다.
+
+## Icon common spec
+```
+[ICON SPEC]
+- Pixel art icon on a strict 32x32 grid, upscaled exactly 8x with nearest-neighbor (256x256 per icon).
+- No anti-aliasing, blur or gradients. Max 12 colors per icon, 1-pixel dark outline.
+- Centered symbol inside a round medallion frame, readable at small size.
+- Dark moody palette; the symbol itself glows in its element color.
+- Solid #FF00FF background, icons in one row with 8 empty art pixels between them, no text.
+```
+
+## 요청 줄
+1) 원소 (신) 아이콘
+```
+Make 5 icons: fire of the sun spirit (orange sun with flame rays), lightning of Cheonjiwang (yellow thunderbolt with cloud),
+water of Lady Chongmyeong (blue water drop with wave), ice of the moon spirit (pale crescent moon with frost), wind of Yeongdeung (green swirl).
+[ICON SPEC]
+```
+2) 게이트 보상 아이콘
+```
+Make 7 icons: extra life (pink thread spool with a heart), healing (green gourd bottle), coins (string of old Korean brass coins, yeopjeon),
+gourd seed (one large glowing gourd seed), relic shard (broken golden fragment), ultimate (sun and moon overlapping, eclipse),
+market (small lantern above a goblin's straw mat).
+[ICON SPEC]
+```
+3) 원소 갈래 아이콘 (나중에)
+```
+Make 9 small icons, 3 per element — fire: flame, sunbeam, explosion; lightning: chain spark, thunder drum, gust; water: wave, mist, spring.
+[ICON SPEC]
+```
