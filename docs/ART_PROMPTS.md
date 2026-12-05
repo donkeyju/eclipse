@@ -99,3 +99,123 @@ Using the attached character exactly: [DIRECTION], [ACTION], frame [N] of [TOTAL
   - `facing south-west, idle, frame 1 of 4. Standing relaxed, empty fists.`
   - `facing south-west, idle, frame 2 of 4. Breathing in: body 1 pixel lower.`
   - `facing south-west, run, frame 1 of 6. Left foot forward, arms swinging.`
+
+---
+
+# 맵 그림 요청 (단계별 타일 세트)
+
+맵은 통째로 한 장을 받지 않고 **조각(타일·벽·소품)으로 받아서 코드로 방을 조립**합니다.
+그래야 방 모양을 매번 바꿀 수 있고(로그라이크), 캐릭터가 소품 앞뒤로 자연스럽게 지나갑니다.
+
+단계마다 이 순서로 요청하세요.
+1. (선택) 분위기 컨셉 1장 — 색과 느낌만 정하는 그림. 도트가 아니어도 됨
+2. 바닥 타일 시트
+3. 벽·경계 시트
+4. 소품 시트
+5. 함정(맵 기믹) 타일 — 움직이는 것은 프레임으로
+
+받으면 저에게 올려 주세요. 격자 확인 → 48x24 조각으로 잘라 → 게임 바닥 크기를 그림에 맞춰 조립합니다.
+
+## Map common spec (모든 맵 요청 끝에 붙이기)
+```
+[MAP SPEC]
+- Pixel art on a strict grid, upscaled exactly 8x with nearest-neighbor
+  (every art pixel is a perfect 8x8 block). No anti-aliasing, blur, gradients or noise.
+- Isometric 2:1 projection (edges go 2 pixels across for 1 pixel down), camera from the south.
+- Floor tile = flat diamond 48 px wide x 24 px tall (art pixels). Edges must tile seamlessly.
+- Wall block = 48 px wide x 64 px tall (24 px diamond top + 40 px front faces).
+- Props sit on one or two 48x24 footprints, max 96 px tall, base touching the bottom of their box.
+- Light from the top-left. Max 24 colors for the whole chapter. 1-pixel dark outline on props and walls, none on floor tiles.
+- Floor colors darker and less saturated than characters, so a 48 px tall hero stands out.
+- Solid #FF00FF background. Each piece separated by at least 8 empty art pixels, laid out in a neat grid, no text or labels.
+```
+
+## Per-request lines (이 부분만 바꿔서)
+```
+Chapter: [CHAPTER MOOD]. Make a [SHEET TYPE]: [CONTENTS].
+```
+
+## 프롤로그 — 불타는 마을 (먼저 이것부터)
+분위기: 제주 초가 마을이 두 번째 해의 열기로 타는 중. 검은 현무암 돌담, 그을린 흙길, 주황빛 불씨.
+
+1) 분위기 컨셉 (선택, 도트 아님)
+```
+Concept art, isometric view of a small Jeju-style thatched-roof village on fire at dusk,
+black basalt stone walls, scorched dirt paths, a wooden jangseung totem pole glowing with embers,
+two suns in an orange sky. Muted dark palette with orange fire accents. 16:9, no text.
+```
+
+2) 바닥 타일 시트
+```
+Chapter: burning Jeju village, scorched earth and black basalt, orange embers. Make a floor tile sheet:
+4x4 grid of floor diamonds — 6 scorched dirt variants, 4 basalt flagstone variants,
+2 cracked dirt with glowing ember lines, 2 ash patches, 2 dirt-to-flagstone edge tiles.
+[MAP SPEC]
+```
+
+3) 벽·경계 시트
+```
+Chapter: burning Jeju village. Make a wall sheet: black basalt stone wall (batdam) blocks —
+straight block, corner block, end block, broken low block, and the same wall seen from the left and from the right.
+[MAP SPEC]
+```
+
+4) 소품 시트
+```
+Chapter: burning Jeju village. Make a prop sheet: small thatched-roof house corner (2 footprints),
+straw pile, clay water jar (onggi), wooden jangseung totem pole (normal), the same totem pole charred and cracked,
+stone dol-hareubang statue, burning wooden fence piece, bundle of firewood, red hongsalmun gate (2 footprints, exit door).
+[MAP SPEC]
+```
+
+5) 함정 타일 (불이 번지는 바닥)
+```
+Chapter: burning Jeju village. Make a hazard sheet: a floor diamond catching fire, 6 frames in one row —
+frame 1 faint ember glow, frames 2-3 small flames, frames 4-5 full flames (max 20 px tall), frame 6 burnt-out ash.
+[MAP SPEC]
+```
+
+## 1장 — 박 넝쿨 길
+```
+Chapter: giant gourd vine climbing into the sky, thick green vines as walkways, white clouds below, morning light.
+```
+- 바닥: `floor tile sheet: woven vine platform variants, leafy variants, vine knot tiles, platform-edge tiles with a drop below`
+- 벽·경계: `edge sheet: vine railing pieces, cloud bank blocks seen from the side, hanging leaves`
+- 소품: `prop sheet: small gourds, a huge white gourd (2 footprints), vine coil, gourd flower, crow nest, wooden ladder piece`
+- 함정: `hazard sheet: platform edge crumbling into the clouds, 5 frames`
+
+## 2장 — 천지왕의 궁전
+```
+Chapter: heavenly palace above the clouds, dancheong-painted wooden pillars, blue roof tiles, polished stone floor, storm light.
+```
+- 바닥: `floor tile sheet: polished grey stone, patterned stone with cloud motif, red carpet tiles, gold-trim edge tiles`
+- 벽: `wall sheet: palace wall with dancheong pattern, pillar block, railing, roof-eave block`
+- 소품: `prop sheet: thunder drum on a stand, incense burner, guardian lion statue, banner pole, lantern, throne steps (2 footprints)`
+- 함정: `hazard sheet: floor rune charging then a lightning strike, 6 frames (warning glow, strike, scorch mark)`
+
+## 3장 — 해 사냥 (동쪽 모래벌판)
+```
+Chapter: scorching eastern shore under the second sun, white-hot sand, red rocks, heat haze, extremely bright.
+```
+- 바닥: `floor tile sheet: hot sand variants, cracked dry ground, red rock flat tiles, cloud-shade tiles (darker cool sand)`
+- 벽: `wall sheet: red rock cliff blocks, sun-bleached driftwood barrier`
+- 소품: `prop sheet: bleached bones, dead tree, sun altar stone, burning cactus-like plant, broken boat`
+- 함정: `hazard sheet: sunbeam spot heating the sand, 5 frames from yellow to white-hot`
+
+## 4장 — 달 사냥 (얼어붙은 호수)
+```
+Chapter: frozen lake at night under the second moon, pale blue ice, deep navy darkness, silver moonlight.
+```
+- 바닥: `floor tile sheet: clear ice variants, snowy ice, cracked ice, frozen reeds tiles, ice-edge tiles`
+- 벽: `wall sheet: frozen rock blocks, ice crystal wall pieces`
+- 소품: `prop sheet: frozen tree, ice crystals, moonlit stone pillar, frozen boat, snow mound`
+- 함정: `hazard sheet: ice cracking and breaking into water, 6 frames`
+
+## 5장 — 서천꽃밭
+```
+Chapter: the western flower garden between life and death, glowing flowers of many colors, pale mist, soft twilight.
+```
+- 바닥: `floor tile sheet: grass variants, flower bed tiles (red, white, blue), stepping-stone path tiles, mist tiles`
+- 벽: `wall sheet: low flowering hedge blocks, white stone fence`
+- 소품: `prop sheet: flower of life (glowing), flower of death (withered black), stone lantern, old willow tree (2 footprints), the flower-keeper's bench`
+- 함정: `hazard sheet: flower blooming in 4 frames, and the same flower withering in 4 frames`
