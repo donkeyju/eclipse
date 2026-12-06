@@ -36,6 +36,15 @@ func _ready() -> void:
 	sounds["shoot"] = _make(0.07, 700, 500, 0.1, 0.25)
 	sounds["kill"] = _make(0.14, 600, 1200, 0.2, 0.4)
 	sounds["pick"] = _make(0.25, 500, 1000, 0.0, 0.4)
+	# v0.14 원소별 타격 소리 (불 = 화륵, 번개 = 찌직, 물 = 철썩, 바람 = 휙, 얼음 = 쨍, 어둠 = 웅, 땅 = 쿵, 꽃 = 사락)
+	sounds["hit_fire"] = _make(0.14, 260, 110, 0.85, 0.6)
+	sounds["hit_lightning"] = _make(0.08, 1800, 900, 0.5, 0.55)
+	sounds["hit_water"] = _make(0.16, 600, 180, 0.55, 0.55)
+	sounds["hit_wind"] = _make(0.1, 600, 1500, 1.0, 0.35)
+	sounds["hit_ice"] = _make(0.1, 2200, 1700, 0.2, 0.4)
+	sounds["hit_dark"] = _make(0.22, 110, 60, 0.4, 0.7)
+	sounds["hit_earth"] = _make(0.2, 140, 35, 0.75, 0.95)
+	sounds["hit_flower"] = _make(0.12, 900, 1300, 0.9, 0.25)
 
 
 func _make(length: float, f_start: float, f_end: float, noise: float, vol: float) -> AudioStreamWAV:

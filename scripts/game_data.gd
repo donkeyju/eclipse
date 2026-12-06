@@ -12,6 +12,26 @@
 extends Node
 
 # ===== 1) 원소 정보 (v0.5: 원소 = 신이 빌려주는 힘) =====
+# v0.14 원소별 타격감 표 (1.0 = 지금 그대로)
+#   stop  = 히트스톱(멈춤) 배수, shake = 화면 흔들림 배수, knock = 적이 밀려나는 배수
+const EL_FEEL := {
+	"fire": {"stop": 1.0, "shake": 1.0, "knock": 1.0},
+	"lightning": {"stop": 1.4, "shake": 0.8, "knock": 0.7},
+	"water": {"stop": 0.7, "shake": 0.9, "knock": 1.5},
+	"wind": {"stop": 0.7, "shake": 0.8, "knock": 1.8},
+	"ice": {"stop": 1.6, "shake": 1.0, "knock": 0.5},
+	"dark": {"stop": 1.8, "shake": 1.0, "knock": 0.8},
+	"earth": {"stop": 1.2, "shake": 1.9, "knock": 1.2},
+	"flower": {"stop": 0.6, "shake": 0.6, "knock": 0.9},
+}
+
+
+static func feel(el: String, key: String) -> float:
+	if el == "" or not EL_FEEL.has(el):
+		return 1.0
+	return EL_FEEL[el][key]
+
+
 const ELEMENTS := {
 	"fire": {"name": "불", "god": "해의 정령", "color": Color("ff6a2a"),
 		"branches": ["화염", "햇빛", "폭염"]},
@@ -236,7 +256,10 @@ func bonus_text(id: String, level: int) -> String:
 	if b.has("crit"):
 		parts.append("치명타 +%d%%" % (b["crit"] * level))
 	if b.has("range"):
-		parts.append("평타 범위 +%d%%" % (b["range"] * level))
+		if WEAPONS[weapon]["combo"][0]["shape"] == "arrow":   # 활: 범위 대신 화살 수 (이 축복 하나만 따졌을 때)
+			parts.append("평타 범위 +%d%% (활: 20%%마다 화살 +1)" % (b["range"] * level))
+		else:
+			parts.append("평타 범위 +%d%%" % (b["range"] * level))
 	if b.has("dash_dist"):
 		parts.append("대시 거리 +%d%%" % (b["dash_dist"] * level))
 	if b.has("dash_count_at"):
@@ -253,7 +276,7 @@ var small_font: Font
 
 # 게임 기본 속도 (히트스톱이 끝나면 이 값으로 돌아감. 테스트할 때만 바꿈)
 var base_time_scale := 1.0
-const VERSION := "v0.13"
+const VERSION := "v0.14"
 var dev_mode := false        # 개발자 모드 (?dev=1 / --dev / F12)
 
 # 마우스로 조준 중인지 (터치/키보드만 쓰면 false → 이동 방향으로 조준)
@@ -369,6 +392,7 @@ var owned_decor := []
 var runs := 0                  # 출발 횟수
 var deaths := 0                # 쓰러진 횟수
 var boss_kills := 0            # 보스 처치 횟수
+var stage_bosses: Array = []   # v0.14 잡아 본 장 보스 (1 = 1장 보스 …). 무기 여는 조건
 var best_room := 0             # 가장 멀리 간 방 번호
 var total_kills := 0           # 쓰러뜨린 적 수 (전체)
 var seen_lines := []           # 이미 들은 대사 id
@@ -384,12 +408,57 @@ const BAKSI_TREE := {
 }
 
 # 무기: 신물 조각을 모으면 열림. (그림은 아직 검 하나 → 창도 검 그림으로 보임)
+# v0.14 무기 틀: 무기 = "동작 목록이 적힌 표" (설계서 docs/WEAPONS_SPEC.md)
+#   combo  = 평타 1·2·3타. shape 는 4가지:
+#            fan(부채꼴: reach, arc) / line(긴 네모: len, width) / circle(동그라미: radius) / arrow(화살: speed, range, radius, pierce)
+#   q      = Q 기술 이름 (spin 회전 베기 / dash_thrust 돌진 찌르기 / volley 부채살 쏘기)
+#   dash_atk = 대시 공격 (lunge / long_lunge / back_shot)
+#   perk   = 무기 특성 (q_refund / tip_bonus / charge_shot)
+#   proc   = 한 번 칠 때 쌓이는 원소 양 배수
+#   need_boss = 이 장 보스를 한 번이라도 잡아야 팔아 줌 ("" = 조건 없음, 2 = 2장 보스)
 const WEAPONS := {
-	"sword": {"name": "월광검", "desc": "빠른 3연타, 넓은 베기", "shards": 0,
-		"dmg": 1.0, "reach": 1.0, "arc": 80.0, "speed": 1.0},
-	"spear": {"name": "저승창", "desc": "멀리 찌르기, 좁고 묵직함", "shards": 2,
-		"dmg": 1.25, "reach": 1.4, "arc": 32.0, "speed": 0.8},
+	"sword": {"name": "월광검", "desc": "빠른 3연타, 넓은 베기", "shards": 0, "need_boss": 0,
+		"speed": 1.0, "proc": 1.0, "q": "spin", "q_name": "회전 베기", "dash_atk": "lunge", "perk": "q_refund",
+		"combo": [
+			{"shape": "fan", "reach": 36.0, "arc": 80.0, "dmg": 10.0, "knock": 45.0, "anim": "attack1"},
+			{"shape": "fan", "reach": 36.0, "arc": 80.0, "dmg": 10.0, "knock": 45.0, "anim": "attack2"},
+			{"shape": "fan", "reach": 44.0, "arc": 80.0, "dmg": 18.0, "knock": 240.0, "anim": "attack3", "big": true},
+		]},
+	# 여는 조건의 "프롤로그 보스"는 아직 없어서, 그 보스가 생길 때까지는 조각만 있으면 열림
+	"spear": {"name": "저승창", "desc": "멀리 찌르기, 창끝에 맞히면 강함", "shards": 2, "need_boss": 0,
+		"speed": 0.8, "proc": 1.2, "q": "dash_thrust", "q_name": "저승창 돌진", "dash_atk": "long_lunge", "perk": "tip_bonus",
+		"combo": [
+			{"shape": "line", "len": 60.0, "width": 12.0, "dmg": 12.0, "knock": 60.0, "anim": "attack2"},
+			{"shape": "line", "len": 60.0, "width": 12.0, "dmg": 12.0, "knock": 60.0, "anim": "attack2"},
+			{"shape": "fan", "reach": 50.0, "arc": 90.0, "dmg": 22.0, "knock": 240.0, "anim": "attack3", "big": true},
+		]},
+	"bow": {"name": "천근 활", "desc": "멀리서 쏘기, 꾹 눌러 모아 쏘기", "shards": 4, "need_boss": 2,
+		"speed": 1.0, "proc": 0.7, "q": "volley", "q_name": "부채살 쏘기", "dash_atk": "back_shot", "perk": "charge_shot",
+		"combo": [
+			{"shape": "arrow", "speed": 260.0, "range": 200.0, "radius": 3.0, "dmg": 8.0, "pierce": 0, "knock": 40.0, "anim": "attack1"},
+			{"shape": "arrow", "speed": 260.0, "range": 200.0, "radius": 3.0, "dmg": 8.0, "pierce": 0, "knock": 40.0, "anim": "attack2"},
+			{"shape": "arrow", "speed": 300.0, "range": 220.0, "radius": 5.0, "dmg": 16.0, "pierce": 1, "knock": 160.0, "anim": "attack3", "big": true},
+		]},
 }
+
+# 무기에 맞춰 카드·HUD 낱말만 바꾸기 (효과 숫자는 그대로)
+const BOON_WORDS := {
+	"bow": {"평타 범위": "평타 화살 수", "베기": "화살", "벤 ": "맞힌 ", "휘두르기": "쏘기"},
+	"spear": {"베기": "찌르기", "벤 ": "찌른 "},
+}
+
+
+func weapon_words(text: String) -> String:
+	var table: Dictionary = BOON_WORDS.get(weapon, {})
+	for k in table.keys():
+		text = text.replace(k, table[k])
+	return text
+
+
+# 원거리 무기: 범위 보너스 N% → 화살 수 (1 + N/20, 최대 5발)
+static func arrow_count(range_bonus: float) -> int:
+	return mini(1 + int(floor(range_bonus / 20.0)), 5)
+
 
 # 장식: 영혼석으로 구매 (재화는 임시로 영혼석. 나중에 바뀔 수 있음)
 const DECOR := {
@@ -422,7 +491,15 @@ func buy_decor(id: String) -> bool:
 	return true
 
 
+# 무기를 열려면 그 장 보스를 한 번 잡아야 하는가?
+func weapon_boss_ok(id: String) -> bool:
+	var need: int = WEAPONS[id].get("need_boss", 0)
+	return need <= 0 or need in stage_bosses
+
+
 func try_unlock_weapon(id: String) -> bool:
+	if not weapon_boss_ok(id):
+		return false
 	if id in unlocked_weapons or relic_shards < WEAPONS[id]["shards"]:
 		return false
 	relic_shards -= WEAPONS[id]["shards"]
@@ -443,6 +520,7 @@ func save_game() -> void:
 	cfg.set_value("meta", "unlocked_weapons", unlocked_weapons)
 	cfg.set_value("meta", "weapon", weapon)
 	cfg.set_value("meta", "owned_decor", owned_decor)
+	cfg.set_value("meta", "stage_bosses", stage_bosses)
 	cfg.set_value("meta", "dev_mode", dev_mode)
 	for k in ["runs", "deaths", "boss_kills", "best_room", "total_kills", "seen_lines", "talk_count"]:
 		cfg.set_value("village", k, get(k))
@@ -462,3 +540,6 @@ func load_save() -> void:
 		for k in ["runs", "deaths", "boss_kills", "best_room", "total_kills", "seen_lines", "talk_count"]:
 			set(k, cfg.get_value("village", k, get(k)))
 		owned_decor = cfg.get_value("meta", "owned_decor", [])
+		stage_bosses = cfg.get_value("meta", "stage_bosses", [])
+		if not weapon in WEAPONS:
+			weapon = "sword"

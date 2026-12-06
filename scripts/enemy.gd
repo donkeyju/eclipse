@@ -51,6 +51,7 @@ const SUN_KIN := ["s3_bul", "s3_mirror", "s3_boar", "s3_hwaro", "s3_heuk", "s3_e
 const FLYERS := ["crow", "s3_elite"]      # 날아서 벽을 넘음
 const STAGE_HP := {2: 1.5, 3: 2.1}        # 장마다 일반 몬스터 체력 배율
 const THUNDER_KIN := ["s2_jol", "s2_drum", "s2_horse", "s2_guard", "s2_boy", "s2_elite"]   # 천둥 계열: 대전 상태로 시작, 번개 피해 절반
+const CELESTIAL_KINDS := ["sun_gen", "moon_gen", "second_sun"]   # 해·달 계열 (천근 활 +20%)
 const STATIONARY := ["vinehand", "s2_drum", "s3_mirror", "second_sun"]
 # 엘리트 특성 (하나를 무작위로)
 const ELITE_TRAITS := {"swift": "날쌘", "tough": "단단한", "rage": "성난"}
@@ -1044,6 +1045,7 @@ func take_hit(dmg: float, element: String, knock: Vector2, show_text: bool = tru
 		reaction = result[1]
 	if element == "lightning" and kind in THUNDER_KIN:
 		dmg *= 0.5   # 천둥 계열은 번개가 덜 아픔
+	var last_two: String = last_el   # 반응 입자 섞기용: 바로 전에 맞은 원소
 	if element != "":
 		last_el = element
 	# 화로 지기: 물 한 번 또는 4번 맞으면 화로가 깨짐 → 느려지고 더는 동료를 못 도움
@@ -1109,7 +1111,9 @@ func take_hit(dmg: float, element: String, knock: Vector2, show_text: bool = tru
 	if knock.length() > 0.0:
 		stagger = 0.18
 		squash = 1.0
-	knock_vel += knock * (0.25 if is_big() else 1.0)
+	knock_vel += knock * (0.25 if is_big() else 1.0) * GameData.feel(element, "knock")
+	if element == "lightning":
+		flash = 0.2   # 번개: 하얗게 번쩍
 	if show_text:
 		var col: Color = Color.WHITE if element == "" else GameData.ELEMENTS[element]["color"]
 		if crit:
@@ -1117,6 +1121,10 @@ func take_hit(dmg: float, element: String, knock: Vector2, show_text: bool = tru
 		else:
 			main.spawn_effect("text", position, {"text": str(int(dmg)), "color": col, "big": dmg >= 15.0})
 		main.spawn_effect("spark", position, {"color": col if not crit else Color("ffd23a"), "big": crit or dmg >= 15.0})
+		if element != "":   # v0.14 원소 입자 (불씨·물방울·파편·꽃잎…)
+			main.spawn_effect("elfx", position, {"el": element, "big": crit or dmg >= 15.0 or reaction != ""})
+			if reaction != "" and last_two != "" and last_two != element:   # 반응: 두 원소 입자를 섞음
+				main.spawn_effect("elfx", position, {"el": last_two, "big": true})
 	else:
 		main.spawn_effect("text", position, {"text": str(int(dmg)), "color": Color("ff9b3d"), "small": true})
 	if reaction != "":
@@ -1570,6 +1578,26 @@ func _draw() -> void:
 	if airborne > 0.0: icons.append(GameData.ELEMENTS["wind"]["color"])
 	for i in icons.size():
 		draw_rect(Rect2(Vector2(-icons.size() * 2 + i * 4, top - 4), Vector2(3, 3)), icons[i])
+	# v0.14 원소별 상태 표시 (움직이는 작은 그림)
+	var blink := int(anim_t * 10.0) % 2 == 0
+	if burn > 0.0 and blink:   # 화상: 머리 위 작은 불꽃
+		draw_colored_polygon(PackedVector2Array([Vector2(-2, top - 8), Vector2(0, top - 13 - randf() * 2), Vector2(2, top - 8)]), Color("ff6a2a"))
+	if charged > 0.0 and randf() < 0.35:   # 대전: 몸에 잔 스파크
+		var sp := Vector2(randf_range(-radius, radius), randf_range(top * 0.6, -4))
+		draw_polyline(PackedVector2Array([sp, sp + Vector2(2, -3), sp + Vector2(-1, -5), sp + Vector2(2, -8)]), Color("ffe14d"), 1.0)
+	if wet > 0.0:   # 젖음: 물방울이 떨어짐
+		var dy := fmod(anim_t * 30.0, 14.0)
+		draw_rect(Rect2(radius * 0.5, top * 0.5 + dy, 1, 2), Color(Color("a8d0e8"), 1.0 - dy / 14.0))
+	if rooted > 0.0:   # 뿌리: 발밑 덩굴
+		for k in 4:
+			var bx := -radius + k * radius * 0.66
+			draw_line(Vector2(bx, 2), Vector2(bx + 2, -6 - (k % 2) * 3), Color("6f8a3a"), 1.0)
+	if bloom > 0.0:   # 꽃: 몸 주위 꽃잎이 맴돎
+		for k in 3:
+			var pa := anim_t * 2.0 + k * TAU / 3.0
+			draw_circle(Vector2(cos(pa) * (radius + 3), top * 0.5 + sin(pa) * 3), 1.5, Color("f0c0d0"))
+	if airborne > 0.0:   # 바람: 소용돌이 선
+		draw_arc(Vector2(0, -2), radius + 2, anim_t * 8.0, anim_t * 8.0 + 2.5, 8, Color("b8e0cc"), 1.0)
 	if stun > 0.0:
 		draw_string(GameData.small_font, Vector2(-5, top - 6), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ffe14d"))
 	# 엘리트: 이름 + 껍질 칸 + 체력바

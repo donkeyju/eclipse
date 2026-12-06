@@ -42,6 +42,8 @@ var swing_total := 0.0
 var swing_step := 0
 var swing_aim := Vector2.RIGHT
 var attack_step := 0          # 콤보 몇 번째 타격인지 (0,1,2)
+var hold_t := 0.0             # v0.14 천근 활: 공격 버튼을 누르고 있는 시간 (0.35초 넘으면 모으기)
+var charging := false
 var combo_window := 0.0       # 이 시간 안에 다시 누르면 다음 타격으로 이어짐
 var hurt_flash := 0.0
 var walk_time := 0.0
@@ -370,6 +372,8 @@ func _process(delta: float) -> void:
 		var slow := 0.25 if anim.begins_with("attack") and anim_lock > 0.0 else 1.0   # 휘두르는 동안은 거의 멈춤
 		if zone_slow > 0.0:
 			slow *= 0.6   # v0.12 달문장 얼음 바닥 위: 느려짐
+		if charging:
+			slow *= 0.5   # 활 모으는 동안 느리게
 		position += move * speed * (1.0 + 0.06 * lv("back_wind")) * slow * delta
 
 	# 벽·소품·낭떠러지에 막힘 + 방 밖으로 못 나감 (대시 중에는 위에서 따로 처리)
@@ -428,6 +432,10 @@ func _process(delta: float) -> void:
 		invuln = max(invuln, DASH_TIME + 0.25)   # 대시 끝나고 조금 더 무적 → 적을 지나쳐도 안 맞음
 		attack_cd = 0.0   # 대시로 공격 후딜레이를 끊을 수 있음 (캔슬)
 		Sfx.play("dash")
+		# v0.14: 대시 출발 자리에 원소 입자 (바람 = 선, 번개 = 스파크, 땅 = 먼지)
+		var del: String = attack_element()
+		if del != "":
+			main.spawn_effect("elfx", position, {"el": del, "n": 4})
 	# 공격 입력은 0.25초 동안 기억해 둠 (선입력) → 휘두르는 중에 눌러도 다음 타가 자연스럽게 이어짐
 	attack_buffer = max(attack_buffer - delta, 0.0)
 	# 마을에서는 공격 버튼 = 가까운 사람에게 말 걸기
@@ -438,16 +446,18 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("attack") and (dash_time > 0.0 or dash_attack_window > 0.0):
 		attack_buffer = 0.0
 		_dash_attack()
+	elif weapon["perk"] == "charge_shot" and main.state != "hub":
+		_bow_input(delta)
 	elif (attack_buffer > 0.0 or Input.is_action_pressed("attack")) and attack_cd <= 0.0 and swing_left <= 0.0:
 		attack_buffer = 0.0
-		_melee_attack()
+		_basic_attack()
 	# 휘두르는 중: 칼이 닿는 순간에 피해를 넣고, 그 전까지는 앞으로 내딛음
 	if swing_left > 0.0:
 		swing_left -= delta
-		var step_px: float = [10.0, 10.0, 16.0][swing_step] * delta / swing_total
+		var step_px: float = (0.0 if combo_of(swing_step)["shape"] == "arrow" else (16.0 if combo_of(swing_step).get("big", false) else 10.0)) * delta / swing_total
 		position = main.room_map.sweep(position, main.clamp_to_arena(position + swing_aim * step_px, RADIUS + 2), RADIUS)
 		if swing_left <= 0.0:
-			_melee_hit(swing_step, swing_aim)
+			_basic_hit(swing_step, swing_aim)
 	if Input.is_action_just_pressed("skill_1"):
 		cast_q()
 	if Input.is_action_just_pressed("skill_2"):
@@ -484,16 +494,92 @@ func _hit_breakables(center: Vector2, reach: float, dir: Vector2, arc_deg: float
 			b.hit()
 
 
-# ===== 평타: 3타 콤보 베기 (강화가 여기에 많이 붙음) =====
-func _melee_attack() -> void:
+# v0.14 무기 틀: 지금 무기의 n번째 타 (GameData.WEAPONS 의 combo 목록)
+func combo_of(step: int) -> Dictionary:
+	var c: Array = weapon["combo"]
+	return c[step % c.size()]
+
+
+# ===== 천근 활: 짧게 누르면 화살, 0.35초 넘게 누르면 모아 쏘기 =====
+func _bow_input(delta: float) -> void:
+	if Input.is_action_pressed("attack"):
+		hold_t += delta
+		if hold_t > 0.35 and not charging and swing_left <= 0.0:
+			charging = true
+		attack_buffer = 0.0
+	else:
+		if charging:
+			_charge_shot(clampf((hold_t - 0.35) / 0.65, 0.0, 1.0))
+		elif hold_t > 0.0 or attack_buffer > 0.0:
+			attack_buffer = 0.25   # 짧게 눌렀다 뗌 = 보통 화살 (선입력처럼 기억)
+		hold_t = 0.0
+		charging = false
+	if not charging and attack_buffer > 0.0 and not Input.is_action_pressed("attack") and attack_cd <= 0.0 and swing_left <= 0.0:
+		attack_buffer = 0.0
+		_basic_attack()
+
+
+func _charge_shot(ratio: float) -> void:
+	_aim_assist(220.0)
+	var dmg := lerpf(8.0, 30.0, ratio) * power
+	var n := GameData.arrow_count(bonus("range"))
+	for i in n:
+		var off := _spread_offset(i)
+		var p := _shoot_arrow(aim.rotated(deg_to_rad(off)), 320.0, 230.0, 5.0, dmg * (1.0 if i == 0 else 0.6), 160.0)
+		p.pierce = 99 if i == 0 else 1
+	if ratio >= 1.0:
+		main.spawn_effect("burst", position, {"radius": 14.0, "color": Color.WHITE})
+		Sfx.play("hit_ice")
+	play_anim("attack3", true)
+	_face(aim)
+	attack_cd = 0.35
+	anim_lock = 0.25
+	main.shake(1.5 + 2.0 * ratio)
+	Sfx.play("shoot", 0.0)
+
+
+# 여러 발 쏠 때 가운데부터 양옆으로 10도씩: 0, +10, -10, +20, -20 …
+func _spread_offset(i: int) -> float:
+	if i == 0:
+		return 0.0
+	return 10.0 * ceil(i / 2.0) * (1.0 if i % 2 == 1 else -1.0)
+
+
+func _shoot_arrow(dir: Vector2, spd: float, rng: float, rad: float, dmg: float, knock: float) -> Projectile:
+	var p := Projectile.new()
+	p.setup(main, position + dir * 8.0, dir * spd, dmg, "player", attack_element())
+	p.radius = rad
+	p.life = rng / spd
+	p.from_basic = true
+	p.arrow = true
+	p.knock_power = knock
+	main.add_entity(p)
+	return p
+
+
+# 조준 보정: 앞쪽 55도 안, dist 픽셀 안의 가장 가까운 적 쪽으로
+func _aim_assist(dist: float) -> void:
+	var best = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var d: Vector2 = e.position - position
+		if d.length() < dist and absf(aim.angle_to(d)) < deg_to_rad(55.0):
+			if best == null or d.length() < (best.position - position).length():
+				best = e
+	if best != null:
+		aim = (best.position - position).normalized()
+		facing = aim
+
+
+# ===== 평타: 무기의 콤보 목록대로 (강화 축복은 _on_basic_hit 에 붙음) =====
+func _basic_attack() -> void:
 	if combo_window <= 0.0:
 		attack_step = 0
-	var name := "attack%d" % (attack_step + 1)
+	var name: String = combo_of(attack_step)["anim"]
 	# 조준 보정: 앞쪽 70도 안, 70픽셀 안에 적이 있으면 그쪽으로 살짝 몸을 돌림
 	var best = null
 	for e in get_tree().get_nodes_in_group("enemies"):
 		var d: Vector2 = e.position - position
-		if d.length() < 80.0 and absf(aim.angle_to(d)) < deg_to_rad(55.0):
+		if d.length() < (220.0 if combo_of(attack_step)["shape"] == "arrow" else 80.0) and absf(aim.angle_to(d)) < deg_to_rad(55.0):
 			if best == null or d.length() < (best.position - position).length():
 				best = e
 	# v0.9: 몸에 붙은 적이 있으면 방향과 상관없이 그 적부터 봄
@@ -518,10 +604,11 @@ func _melee_attack() -> void:
 	Sfx.play("swing")
 	var spd: float = weapon["speed"] * (1.0 + 0.15 * lv("gale_speed"))
 	# 다음 타는 이번 동작이 거의 끝나야 나감 (마지막 칸 일부는 다음 타로 끊을 수 있음)
-	attack_cd = (anim_length(name) - (0.04 if attack_step < 2 else 0.0)) / spd
+	var last: bool = attack_step == weapon["combo"].size() - 1
+	attack_cd = (anim_length(name) - (0.04 if not last else 0.0)) / spd
 	anim_lock = anim_length(name) / spd
 	combo_window = attack_cd + 0.45
-	attack_step = (attack_step + 1) % 3
+	attack_step = (attack_step + 1) % weapon["combo"].size()
 
 
 # v0.9.1: 화면에서 적 그림이 주인공 몸통 위에 겹쳐 보이는가?
@@ -532,43 +619,104 @@ func body_overlap(e) -> bool:
 	return absf(sc.x) < 12.0 + e.radius * 0.5 and sc.y > -30.0 and sc.y < 10.0
 
 
-# 칼이 닿는 순간 (휘두르기 시작하고 조금 뒤)
-func _melee_hit(step: int, aim: Vector2) -> void:
-	var attack_step := step
-	var damages := [10.0, 10.0, 18.0]
-	var ranges := [36.0, 36.0, 44.0]   # v0.7: 범위 넓힘 (칼이 적에게 닿지 않던 문제)
-	var range_mult: float = weapon["reach"] * (1.0 + bonus("range") / 100.0)
-	var dmg: float = damages[attack_step] * power * weapon["dmg"]
-	var reach: float = ranges[attack_step] * range_mult
-	var knock := (45.0 if attack_step < 2 else 240.0)   # 1·2타는 살짝만 밀어서 다음 타도 맞게 * (1.0 + 0.4 * lv("wave_slash"))
+# 맞은 적 하나 처리 (근접이든 화살이든 여기로) → 평타 축복은 무기를 몰라도 됨
+func _on_basic_hit(e, dmg: float, el: String, knock: Vector2) -> void:
+	var extra := 1.0
+	if e.wet > 0.0 and lv("spring_slash") > 0:
+		extra += 0.25 * lv("spring_slash")
+	if e.airborne > 0.0:
+		extra += 0.2 * lv("gust_slash")      # 돌풍 베기: 띄운 적
+	if e.frozen > 0.0:
+		extra += 0.2 * lv("moon_edge")       # 달빛 베기: 빙결된 적
+	if e.hp < e.max_hp * 0.3:
+		extra += 0.15 * lv("reaper_edge")    # 저승 낫: 체력 30% 이하
+	if recent_dash > 0.0:
+		extra += 0.12 * lv("swift_cut")      # 바람 가르기: 대시 직후
+	if shadow_ready:
+		extra += 0.15 * lv("shadow_step")    # 그림자 걸음: 다음 평타
+	if weapon["perk"] == "charge_shot" and e.kind in Enemy.CELESTIAL_KINDS:
+		extra += 0.2                         # 천근 활: 해·달 계열 +20%
+	# 무기 proc: 활(0.7)은 원소가 70% 확률로만 묻음 (화살이 많아서)
+	var use_el := el
+	if el != "" and weapon["proc"] < 1.0 and randf() > weapon["proc"]:
+		use_el = ""
+	strike(e, dmg * extra, use_el, knock)
+	if weapon["perk"] == "charge_shot":
+		shadow_ready = false
+		if el != "":
+			Sfx.play("hit_" + el)
+		Sfx.play("hit")
+		main.hitstop(0.03 * GameData.feel(el, "stop"))
+
+
+# 선(start → dir 방향 len 길이, 폭 width) 안의 적들. 창 찌르기·대시 공격이 같이 씀
+func _enemies_in_line(start: Vector2, dir: Vector2, length: float, width: float) -> Array:
+	var out := []
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var to_e: Vector2 = e.position - start
+		var along := to_e.dot(dir)
+		if along > -4.0 and along < length and absf(to_e.cross(dir)) < width + e.radius:
+			out.append(e)
+	return out
+
+
+# 무기가 닿는 순간 (휘두르기 시작하고 조금 뒤). 모양(shape)에 따라 맞는 적이 다름
+func _basic_hit(step: int, aim: Vector2) -> void:
+	var cb := combo_of(step)
+	var range_mult: float = 1.0 + bonus("range") / 100.0
+	var dmg: float = cb["dmg"] * power
+	var knock: float = cb["knock"]
 	var el := attack_element()
 	if el == "fire":
 		dmg += 4.0 * lv("fire_slash") * 0.5
-	var big := attack_step == 2
-
-	# 부채꼴 안의 적에게 피해
+	var big: bool = cb.get("big", false)
+	var shape: String = cb["shape"]
+	if shape == "arrow":
+		# 화살: 범위 보너스 → 화살 수. 추가 화살은 양옆 10도씩, 피해 60%
+		var n := GameData.arrow_count(bonus("range"))
+		for i in n:
+			var p := _shoot_arrow(aim.rotated(deg_to_rad(_spread_offset(i))), cb["speed"], cb["range"], cb["radius"], dmg * (1.0 if i == 0 else 0.6), knock)
+			p.pierce = cb.get("pierce", 0)
+		Sfx.play("shoot", 0.0)
+		if big:
+			main.shake(1.5)
+		return
+	var reach: float = cb.get("reach", cb.get("len", 36.0)) * range_mult
+	var arc: float = cb.get("arc", 180.0)
 	var hit_list := []
-	for e in get_tree().get_nodes_in_group("enemies"):
-		var d: Vector2 = e.position - position
-		# 몸에 딱 붙은 적은 방향과 상관없이 맞음 (붙어 있으면 방향 계산이 엉뚱해지던 문제)
-		var hugging: bool = d.length() < RADIUS + e.radius + 10.0 or body_overlap(e)
-		if hugging or (d.length() < reach + e.radius and absf(aim.angle_to(d)) < deg_to_rad(weapon["arc"])):
-			var extra := 1.0
-			if e.wet > 0.0 and lv("spring_slash") > 0:
-				extra += 0.25 * lv("spring_slash")
-			if e.airborne > 0.0:
-				extra += 0.2 * lv("gust_slash")      # 돌풍 베기: 띄운 적
-			if e.frozen > 0.0:
-				extra += 0.2 * lv("moon_edge")       # 달빛 베기: 빙결된 적
-			if e.hp < e.max_hp * 0.3:
-				extra += 0.15 * lv("reaper_edge")    # 저승 낫: 체력 30% 이하
-			if recent_dash > 0.0:
-				extra += 0.12 * lv("swift_cut")      # 바람 가르기: 대시 직후
-			if shadow_ready:
-				extra += 0.15 * lv("shadow_step")    # 그림자 걸음: 다음 평타
-			strike(e, dmg * extra, el, d.normalized() * knock)
-			hit_list.append(e)
-	_hit_breakables(position, reach, aim, weapon["arc"])
+	if shape == "line":
+		# 창 찌르기: 긴 네모 + 몸에 붙은 적. 창끝(끝 30%)에 맞으면 ×1.3 "칭"
+		var w: float = cb["width"]
+		for e in get_tree().get_nodes_in_group("enemies"):
+			var d: Vector2 = e.position - position
+			var hugging: bool = d.length() < RADIUS + e.radius + 10.0 or body_overlap(e)
+			var along := d.dot(aim)
+			if hugging or (along > -4.0 and along < reach + e.radius and absf(d.cross(aim)) < w + e.radius):
+				var mult := 1.0
+				if weapon["perk"] == "tip_bonus" and along > reach * 0.7:
+					mult = 1.3
+					main.spawn_effect("spark", e.position, {"color": Color.WHITE, "big": true})
+					Sfx.play("hit_ice")
+				_on_basic_hit(e, dmg * mult, el, aim * knock)
+				hit_list.append(e)
+		main.spawn_effect("thrust", position, {"dir": aim, "len": reach})
+		arc = 30.0
+	else:
+		if shape == "circle":
+			reach = cb.get("radius", 40.0) * range_mult
+			arc = 180.0
+		# 부채꼴 안의 적에게 피해
+		for e in get_tree().get_nodes_in_group("enemies"):
+			var d: Vector2 = e.position - position
+			# 몸에 딱 붙은 적은 방향과 상관없이 맞음 (붙어 있으면 방향 계산이 엉뚱해지던 문제)
+			var hugging: bool = d.length() < RADIUS + e.radius + 10.0 or body_overlap(e)
+			if hugging or (d.length() < reach + e.radius and (arc >= 180.0 or absf(aim.angle_to(d)) < deg_to_rad(arc))):
+				_on_basic_hit(e, dmg, el, d.normalized() * knock)
+				hit_list.append(e)
+	# 월광검 특성: 3타가 맞으면 Q 쿨타임 0.5초 줄어듦
+	if big and hit_list.size() > 0 and weapon["perk"] == "q_refund":
+		q_cd = maxf(q_cd - 0.5, 0.0)
+	_hit_breakables(position, reach, aim, arc)
 	if hit_list.size() > 0:
 		shadow_ready = false
 	# 번개 튀는 베기: 맞은 적 근처의 다른 적에게 번개
@@ -612,14 +760,18 @@ func _melee_hit(step: int, aim: Vector2) -> void:
 					e.call_deferred("take_hit", 12.0 * lv("heat_blow") * power, "", (e.position - c).normalized() * 120.0)
 	if hit_list.size() > 0:
 		# 맞혔을 때만 히트스톱 + 흔들림. 3타째는 더 세게
-		main.hitstop(0.06 if not big else 0.12)   # 역동감 1단계: 1·2타 0.06초, 3타 0.12초
-		main.shake(2.0 if not big else 3.5)
+		# v0.14: 원소마다 멈춤·흔들림이 다름 (GameData.EL_FEEL 표)
+		main.hitstop((0.06 if not big else 0.12) * GameData.feel(el, "stop"))   # 역동감 1단계: 1·2타 0.06초, 3타 0.12초
+		main.shake((2.0 if not big else 3.5) * GameData.feel(el, "shake"))
 		if big:
 			main.zoom_punch(0.06)
 		Sfx.play("hit" if not big else "heavy")
+		if el != "":
+			Sfx.play("hit_" + el)
 
 	var col: Color = Color.WHITE if el == "" else GameData.ELEMENTS[el]["color"]
-	main.spawn_effect("slash", position, {"dir": aim, "radius": reach, "big": big, "color": col, "flip": attack_step == 1})
+	if shape != "line":
+		main.spawn_effect("slash", position, {"dir": aim, "radius": reach, "big": big, "color": col, "flip": step == 1})
 
 
 # ===== 대시 공격: 대시 중(또는 직후)에 공격 → 앞으로 쭉 찌르며 돌진 =====
@@ -628,18 +780,28 @@ func _dash_attack() -> void:
 	dash_attack_window = 0.0
 	var dir := dash_dir
 	var start := position
-	position = main.room_map.sweep(position, main.clamp_to_arena(position + dir * 22.0, RADIUS + 2), RADIUS)
+	# v0.14 무기마다 대시 공격이 다름: lunge(검) / long_lunge(창, 더 길게) / back_shot(활, 뒤로 물러나며 한 발)
+	if weapon["dash_atk"] == "back_shot":
+		_aim_assist(220.0)
+		var shot_dir := aim if aim.dot(dir) < 0.3 else -dir   # 보통은 대시 반대쪽으로 쏨
+		_shoot_arrow(shot_dir, 300.0, 220.0, 4.0, 14.0 * power, 140.0)
+		position = main.room_map.sweep(position, main.clamp_to_arena(position - shot_dir * 16.0, RADIUS + 2), RADIUS)
+		play_anim("attack3", true)
+		anim_time = hit_time("attack3")
+		_face(shot_dir)
+		attack_cd = 0.3
+		Sfx.play("shoot", 0.0)
+		return
+	var long: bool = weapon["dash_atk"] == "long_lunge"
+	var move_px := 34.0 if long else 22.0
+	var reach_px := 64.0 if long else 44.0
+	position = main.room_map.sweep(position, main.clamp_to_arena(position + dir * move_px, RADIUS + 2), RADIUS)
 	var hit_any := false
-	for e in get_tree().get_nodes_in_group("enemies"):
-		# 찌르기 선(start → 앞으로 40픽셀)에 가까운 적
-		var to_e: Vector2 = e.position - start
-		var along := to_e.dot(dir)
-		var side := absf(to_e.cross(dir))
-		if along > -4.0 and along < 44.0 and side < 10.0 + e.radius:
-			strike(e, 16.0 * power, attack_element(), dir * 300.0)
-			hit_any = true
+	for e in _enemies_in_line(start, dir, reach_px, 10.0):
+		strike(e, (18.0 if long else 16.0) * power, attack_element(), dir * 300.0)
+		hit_any = true
 	_hit_breakables(start + dir * 20.0, 24.0, dir, 180.0)
-	main.spawn_effect("thrust", start, {"dir": dir})
+	main.spawn_effect("thrust", start, {"dir": dir, "len": reach_px})
 	play_anim("attack3", true)   # 대시 공격 = 3타 큰 베기 동작
 	anim_time = hit_time("attack3")   # 바로 내려치는 칸부터
 	_face(dir)
@@ -659,56 +821,13 @@ func cast_q() -> void:
 	q_cd = Q_COOLDOWN
 	var el := q_element()
 	var col: Color = Color("dfe8ff") if el == "" else GameData.ELEMENTS[el]["color"]
-	if GameData.weapon == "spear":
-		# 저승창: 앞으로 크게 돌진하며 찌르기
-		dash_dir = aim
-		var start := position
-		position = main.room_map.sweep(position, main.clamp_to_arena(position + aim * 60.0, RADIUS + 2), RADIUS)
-		for e in get_tree().get_nodes_in_group("enemies"):
-			var to_e: Vector2 = e.position - start
-			if to_e.dot(aim) > -4.0 and to_e.dot(aim) < 70.0 and absf(to_e.cross(aim)) < 12.0 + e.radius:
-				strike(e, 26.0 * power, el, aim * 320.0)
-		main.spawn_effect("thrust", start, {"dir": aim, "len": 70.0})
-		play_anim("attack2", true)
-	else:
-		# 월광검: 360도 회전 베기
-		var r := 40.0 * (1.0 + bonus("range") / 100.0 + 0.2 * lv("whirl_spin") + 0.2 * lv("whirl_gather") + 0.2 * lv("petal_spin"))
-		var qdmg := 20.0 * power * (1.0 + 0.2 * lv("chain_spin"))
-		if hurt_recent > 0.0:
-			qdmg *= 1.0 + 0.2 * lv("rock_slam")   # 땅 찍기: 막거나 맞은 직후면 더 셈
-		var gather := position + aim * 24.0     # 회오리 회전: 적을 모을 자리
-		for e in get_tree().get_nodes_in_group("enemies"):
-			var d: Vector2 = e.position - position
-			if d.length() < r + e.radius:
-				# 소용돌이 회전이면 밖으로 밀지 않고 안으로 끌어당김
-				var kb := d.normalized() * (-160.0 if lv("whirl_spin") > 0 else 260.0)
-				if lv("whirl_gather") > 0:
-					kb = (gather - e.position) * 4.0
-				strike(e, qdmg, el, kb)
-				if not is_instance_valid(e) or e.hp <= 0.0:
-					continue
-				if lv("thunder_spin") > 0:
-					e.stun = max(e.stun, 0.06 * lv("thunder_spin") * 10.0)
-				if lv("chain_spin") > 0:
-					e.rooted = max(e.rooted, 0.8)    # 사슬 휘두르기: 잠깐 묶음
-				if lv("petal_spin") > 0:
-					e.bloom = 4.0                     # 꽃잎 회오리: 개화
-		if lv("rock_slam") > 0:   # 땅 찍기: 바깥쪽으로 퍼지는 충격파
-			var r2 := r * 1.5
-			for e in get_tree().get_nodes_in_group("enemies"):
-				var d2: Vector2 = e.position - position
-				if d2.length() >= r + e.radius and d2.length() < r2 + e.radius:
-					strike(e, qdmg * 0.6, "earth", d2.normalized() * 120.0)
-			main.spawn_effect("ring", position, {"radius": r2, "color": GameData.ELEMENTS["earth"]["color"]})
-		if lv("ice_wall") > 0:   # 빙벽 세우기
-			var w := SkillArea.new()
-			w.setup_wall(main, position + aim * 30.0, aim, 3 + int(lv("ice_wall") * 20 / 20))
-			main.add_effect_node(w)
-		_hit_breakables(position, r, aim, 180.0)
-		main.spawn_effect("spin", position, {"radius": r, "color": col})
-		if lv("thunder_spin") > 0:
-			main.spawn_effect("ring", position, {"radius": r + 14.0, "color": GameData.ELEMENTS["lightning"]["color"]})
-		play_anim("attack3", true)
+	match weapon["q"]:
+		"dash_thrust":
+			_q_dash_thrust(el)
+		"volley":
+			_q_volley(el)
+		_:
+			_q_spin(el, col)
 	# 해돋이 회전: 4방향 햇살 (관통)
 	if lv("sunrise") > 0:
 		for i in 4:
@@ -717,6 +836,96 @@ func cast_q() -> void:
 	main.shake(3.0)
 	main.hitstop(0.06)
 	Sfx.play("heavy")
+
+
+# Q에 맞은 적 하나에 붙는 Q 강화 축복 (어느 무기의 Q든 같이)
+func _on_q_hit(e) -> void:
+	if not is_instance_valid(e) or e.hp <= 0.0:
+		return
+	if lv("thunder_spin") > 0:
+		e.stun = max(e.stun, 0.06 * lv("thunder_spin") * 10.0)
+	if lv("chain_spin") > 0:
+		e.rooted = max(e.rooted, 0.8)    # 사슬 휘두르기: 잠깐 묶음
+	if lv("petal_spin") > 0:
+		e.bloom = 4.0                     # 꽃잎 회오리: 개화
+
+
+# 저승창 Q: 앞으로 크게 돌진하며 찌르기
+func _q_dash_thrust(el: String) -> void:
+	dash_dir = aim
+	var start := position
+	position = main.room_map.sweep(position, main.clamp_to_arena(position + aim * 60.0, RADIUS + 2), RADIUS)
+	var qdmg := 26.0 * power * (1.0 + 0.2 * lv("chain_spin"))
+	for e in _enemies_in_line(start, aim, 70.0 * (1.0 + bonus("range") / 100.0), 12.0):
+		strike(e, qdmg, el, aim * 320.0)
+		_on_q_hit(e)
+	if lv("rock_slam") > 0:   # 땅 찍기: 끝난 자리에서 충격파
+		_q_shockwave(position, 30.0, qdmg)
+	main.spawn_effect("thrust", start, {"dir": aim, "len": 70.0})
+	play_anim("attack2", true)
+
+
+# 천근 활 Q: 앞쪽 60도로 화살 5발 (+ 범위 보너스 40%마다 1발, 최대 7발)
+func _q_volley(el: String) -> void:
+	_aim_assist(200.0)
+	var n := mini(5 + int(floor(bonus("range") / 40.0)), 7)
+	var qdmg := 10.0 * power * (1.0 + 0.2 * lv("chain_spin"))
+	for i in n:
+		var ang := deg_to_rad(-30.0 + 60.0 * i / float(n - 1))
+		var p := Projectile.new()
+		p.setup(main, position + aim * 8.0, aim.rotated(ang) * 280.0, qdmg, "player", el)
+		p.life = 160.0 / 280.0
+		p.arrow = true
+		p.knock_power = 120.0
+		p.from_basic = false
+		p.q_hit = true
+		main.add_entity(p)
+	play_anim("attack3", true)
+	_face(aim)
+
+
+func _q_shockwave(center: Vector2, r: float, qdmg: float) -> void:
+	var r2 := r * 1.5
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var d2: Vector2 = e.position - center
+		if d2.length() < r2 + e.radius:
+			strike(e, qdmg * 0.6, "earth", d2.normalized() * 120.0)
+	main.spawn_effect("ring", center, {"radius": r2, "color": GameData.ELEMENTS["earth"]["color"]})
+
+
+# 월광검 Q: 360도 회전 베기
+func _q_spin(el: String, col: Color) -> void:
+	# 월광검: 360도 회전 베기
+	var r := 40.0 * (1.0 + bonus("range") / 100.0 + 0.2 * lv("whirl_spin") + 0.2 * lv("whirl_gather") + 0.2 * lv("petal_spin"))
+	var qdmg := 20.0 * power * (1.0 + 0.2 * lv("chain_spin"))
+	if hurt_recent > 0.0:
+		qdmg *= 1.0 + 0.2 * lv("rock_slam")   # 땅 찍기: 막거나 맞은 직후면 더 셈
+	var gather := position + aim * 24.0     # 회오리 회전: 적을 모을 자리
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var d: Vector2 = e.position - position
+		if d.length() < r + e.radius:
+			# 소용돌이 회전이면 밖으로 밀지 않고 안으로 끌어당김
+			var kb := d.normalized() * (-160.0 if lv("whirl_spin") > 0 else 260.0)
+			if lv("whirl_gather") > 0:
+				kb = (gather - e.position) * 4.0
+			strike(e, qdmg, el, kb)
+			_on_q_hit(e)
+	if lv("rock_slam") > 0:   # 땅 찍기: 바깥쪽으로 퍼지는 충격파
+		var r2 := r * 1.5
+		for e in get_tree().get_nodes_in_group("enemies"):
+			var d2: Vector2 = e.position - position
+			if d2.length() >= r + e.radius and d2.length() < r2 + e.radius:
+				strike(e, qdmg * 0.6, "earth", d2.normalized() * 120.0)
+		main.spawn_effect("ring", position, {"radius": r2, "color": GameData.ELEMENTS["earth"]["color"]})
+	if lv("ice_wall") > 0:   # 빙벽 세우기
+		var w := SkillArea.new()
+		w.setup_wall(main, position + aim * 30.0, aim, 3 + int(lv("ice_wall") * 20 / 20))
+		main.add_effect_node(w)
+	_hit_breakables(position, r, aim, 180.0)
+	main.spawn_effect("spin", position, {"radius": r, "color": col})
+	if lv("thunder_spin") > 0:
+		main.spawn_effect("ring", position, {"radius": r + 14.0, "color": GameData.ELEMENTS["lightning"]["color"]})
+	play_anim("attack3", true)
 
 
 func _beam(dir: Vector2, length: float, dmg: float) -> void:
@@ -1171,6 +1380,13 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, 26.0, Color(0.55, 0.6, 1.0, 0.07))
 	draw_circle(Vector2.ZERO, 16.0, Color(0.55, 0.6, 1.0, 0.08))
 	draw_circle(Vector2.ZERO, 8.0, Color(0, 0, 0, 0.35))
+	# 천근 활 모으는 중: 발밑에 조준 점선 (다 모이면 하얗게)
+	if charging:
+		var ratio := clampf((hold_t - 0.35) / 0.65, 0.0, 1.0)
+		var lc := Color(1, 1, 1, 0.9) if ratio >= 1.0 else Color(1, 0.85, 0.5, 0.35 + 0.4 * ratio)
+		for k in 11:
+			var a0: Vector2 = aim * (12.0 + k * 20.0)
+			draw_line(a0, a0 + aim * 10.0, lc, 1.0)
 	# 평타에 원소가 묻어 있으면 발밑에 그 색 고리
 	var ael := attack_element()
 	if ael != "":

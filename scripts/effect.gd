@@ -24,9 +24,12 @@ func setup(_kind: String, pos: Vector2, _data: Dictionary) -> void:
 	var default_life := {
 		"slash": 0.15, "ring": 0.3, "bolt": 0.18, "burst": 0.25,
 		"text": 0.8, "after": 0.2, "spawn": 0.6, "thrust": 0.18,
-		"spin": 0.25, "beam": 0.25, "spark": 0.22, "dust": 0.25,
+		"spin": 0.25, "beam": 0.25, "spark": 0.22, "dust": 0.25, "elfx": 0.5,
 	}
 	life = data.get("life", default_life.get(kind, 0.3))
+	if kind == "elfx":
+		life = {"lightning": 0.25, "wind": 0.3, "dark": 0.8, "flower": 0.9, "fire": 0.6}.get(data.get("el", ""), 0.5)
+		data["seed"] = randf() * TAU
 	if kind == "slash":
 		life = 0.2 if data.get("big", false) else 0.16
 	if kind == "text" and data.get("crit", false):
@@ -45,6 +48,9 @@ func setup(_kind: String, pos: Vector2, _data: Dictionary) -> void:
 		for i in n:
 			rays.append(Vector2.RIGHT.rotated(TAU * i / n + randf_range(-0.3, 0.3)) * randf_range(0.7, 1.2))
 		data["rays"] = rays
+	# v0.14 원소 입자 (elfx): 원소마다 모양·움직임이 다른 작은 조각들 (화면 좌표, 위 = -y)
+	if kind == "elfx":
+		_make_parts()
 	# 번개는 지그재그 모양을 한 번만 만들어 둠 (화면 좌표로 바꿔서 → 공중에서 번쩍)
 	if kind == "bolt":
 		var jagged := []
@@ -66,7 +72,116 @@ func setup(_kind: String, pos: Vector2, _data: Dictionary) -> void:
 		data["jagged"] = PackedVector2Array(jagged)
 
 
+# ---------- 원소 입자 ----------
+# 조각 하나 = {p 위치, v 속도, s 크기, c 색, w 흔들림}
+# 원소별 색은 38색 팔레트에서 골랐어요.
+const EL_COLORS := {
+	"fire": ["ff6a2a", "e8892e", "ffd070"],
+	"lightning": ["ffe14d", "ffffff", "f2e060"],
+	"water": ["3fa9ff", "a8d0e8", "5aa0d8"],
+	"wind": ["8fd8c0", "b8e0cc", "e8f0e8"],
+	"ice": ["bfe4ff", "ffffff", "a8d0e8"],
+	"dark": ["9a7ad8", "4a3a5e", "e04050"],
+	"earth": ["a07850", "6e5a40", "c8b090"],
+	"flower": ["f0c0d0", "d87aa0", "fff0f4"],
+}
+
+
+func _make_parts() -> void:
+	var el: String = data.get("el", "fire")
+	var big: bool = data.get("big", false)
+	var n: int = data.get("n", 10 if big else 6)
+	var cols: Array = EL_COLORS.get(el, ["ffffff"])
+	var parts := []
+	var c := Vector2(0, -12)   # 몸 가운데 높이
+	for i in n:
+		var ang := randf() * TAU
+		var d := Vector2.RIGHT.rotated(ang)
+		var part := {"p": c + d * randf_range(0, 4), "v": Vector2.ZERO, "s": randf_range(1.0, 2.0),
+			"c": Color(cols[i % cols.size()]), "w": randf() * TAU}
+		match el:
+			"fire":      # 불씨: 옆으로 조금 튀고 위로 떠오름
+				part["v"] = Vector2(d.x * 30.0, -randf_range(30, 60))
+			"lightning": # 흰 점: 아주 빠르게 사방으로 → 금방 사라짐
+				part["v"] = d * randf_range(90, 140)
+				part["s"] = 1.0
+			"water":     # 물방울: 위로 튀었다가 떨어짐
+				part["v"] = Vector2(d.x * 50.0, -randf_range(50, 90))
+				part["s"] = randf_range(1.5, 2.5)
+			"wind":      # 바람 선: 옆으로 휙
+				part["v"] = Vector2(signf(d.x) * randf_range(120, 170), d.y * 20.0)
+			"ice":       # 얼음 파편: 튀어 올랐다 무겁게 떨어짐
+				part["v"] = Vector2(d.x * 60.0, -randf_range(40, 80))
+				part["s"] = randf_range(2.0, 3.0)
+			"dark":      # 어둠 연기: 천천히 위로 퍼짐
+				part["v"] = Vector2(d.x * 12.0, -randf_range(10, 22))
+				part["s"] = randf_range(2.5, 4.0)
+			"earth":     # 돌 조각: 낮게 튀고 바로 떨어짐
+				part["v"] = Vector2(d.x * 45.0, -randf_range(20, 50))
+				part["s"] = randf_range(2.0, 3.0)
+			"flower":    # 꽃잎: 천천히 흩날림
+				part["v"] = Vector2(d.x * 25.0, -randf_range(10, 30))
+				part["s"] = randf_range(1.5, 2.5)
+		parts.append(part)
+	data["parts"] = parts
+
+
+func _step_parts(delta: float) -> void:
+	var el: String = data.get("el", "fire")
+	var grav: float = {"water": 260.0, "ice": 300.0, "earth": 380.0, "flower": 20.0, "fire": -10.0}.get(el, 0.0)
+	var drag: float = {"wind": 3.0, "lightning": 6.0, "dark": 0.5}.get(el, 1.0)
+	for part in data["parts"]:
+		part["v"].y += grav * delta
+		part["v"] *= maxf(1.0 - drag * delta, 0.0)
+		if el == "flower":
+			part["w"] += delta * 6.0
+			part["v"].x += sin(part["w"]) * 40.0 * delta
+		part["p"] += part["v"] * delta
+		if el in ["ice", "earth", "water"] and part["p"].y > 2.0:   # 바닥(발밑)에 닿으면 멈춤
+			part["p"].y = 2.0
+			part["v"] = Vector2.ZERO
+
+
+func _draw_parts(t: float) -> void:
+	draw_set_transform_matrix(COUNTER)
+	var el: String = data.get("el", "fire")
+	var a := 1.0 - t
+	if el == "lightning" and t < 0.35:   # 번개: 처음 한순간 지그재그 줄기 + 흰 번쩍
+		var c := Vector2(0, -12)
+		for k in 3:
+			var d := Vector2.RIGHT.rotated(k * TAU / 3.0 + data.get("seed", 0.0))
+			var pts := PackedVector2Array([c, c + d * 6 + d.orthogonal() * 3, c + d * 11 - d.orthogonal() * 3, c + d * 16])
+			draw_polyline(pts, Color(1, 1, 0.8, 1.0 - t * 2.8), 1.0)
+		draw_circle(c, 7.0 * (1.0 - t * 2.8), Color(1, 1, 1, 0.8))
+	if el == "dark":   # 어둠: 붉은 별 하나
+		draw_string(GameData.small_font, Vector2(-3, -22 - t * 8), "✦", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(Color("e04050"), a))
+	if el == "earth" and t < 0.5:   # 땅: 발밑 흙먼지 고리
+		draw_arc(Vector2(0, 2), 6.0 + t * 20.0, PI, TAU, 10, Color(Color("a07850"), 0.6 * (1.0 - t * 2.0)), 2.0)
+	for part in data["parts"]:
+		var col: Color = part["c"]
+		var p: Vector2 = part["p"]
+		var sz: float = part["s"]
+		match el:
+			"wind":
+				var tail: Vector2 = part["v"] * 0.06
+				draw_line(p - tail, p, Color(col, a * 0.9), 1.0)
+			"ice":
+				var r := sz * (1.0 - t * 0.5)
+				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r * 0.6, 0), p + Vector2(0, r), p + Vector2(-r * 0.6, 0)]), Color(col, a))
+			"dark":
+				draw_circle(p, sz * (1.0 + t), Color(col, a * 0.5))
+			"flower":
+				var o: Vector2 = Vector2(cos(float(part["w"])), 0.5) * sz
+				draw_colored_polygon(PackedVector2Array([p - o, p + Vector2(0, -sz * 0.6), p + o, p + Vector2(0, sz * 0.6)]), Color(col, a))
+			"earth":
+				draw_rect(Rect2(p - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(col, a))
+			_:
+				draw_circle(p, sz * (1.0 - t * 0.4), Color(col, a))
+
+
 func _process(delta: float) -> void:
+	if kind == "elfx":
+		_step_parts(delta)
 	life -= delta
 	if life <= 0.0:
 		queue_free()
@@ -76,6 +191,9 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var t := 1.0 - life / max_life   # 0 → 1
 	var col: Color = data.get("color", Color.WHITE)
+	if kind == "elfx":
+		_draw_parts(t)
+		return
 	match kind:
 		"slash":
 			# 칼 궤적: 두꺼운 초승달 띠가 휙 지나가고(앞부분이 먼저), 바깥에 흰 테두리

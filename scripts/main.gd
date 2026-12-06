@@ -797,6 +797,8 @@ func revive() -> void:
 # v0.12: 1장 보스를 잡으면 다음 장으로 (방 번호는 다시 1부터)
 func _next_stage() -> void:
 	GameData.boss_kills += 1
+	if not stage in GameData.stage_bosses:
+		GameData.stage_bosses.append(stage)
 	GameData.relic_shards += 1   # 보스마다 신물 조각 1개
 	GameData.save_game()
 	stage += 1
@@ -812,6 +814,8 @@ func _next_stage() -> void:
 func _victory() -> void:
 	state = "victory"
 	GameData.boss_kills += 1
+	if not stage in GameData.stage_bosses:
+		GameData.stage_bosses.append(stage)
 	GameData.best_room = maxi(GameData.best_room, MAX_ROOMS)
 	var earned := GameData.bm_reward_run_end(room, true, coins)
 	# 단계 클리어 보상: 박씨(영구 성장) 3개 + 신물 조각(무기 해금) 1개

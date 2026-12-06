@@ -24,6 +24,10 @@ var pull := false           # 저승 사슬: 맞은 적을 끌어옴
 var patch := ""             # 서리 창: 멈춘 자리에 얼음 장판
 var weaken := false         # 꽃씨 탄: 맞은 적 약화
 var start_life := 0.0
+var from_basic := false     # v0.14 활 평타 화살: 맞으면 평타 축복을 그대로 붙임 (player._on_basic_hit)
+var arrow := false          # 화살 모양으로 그림
+var knock_power := 80.0
+var q_hit := false          # 활 Q 부채살: 맞은 적에 Q 강화 축복
 # v0.12 2장 적 탄
 var tex: Texture2D = null   # 달문장 얼음 창처럼 그림이 있는 탄
 var land_zone := ""         # 멈춘 자리에 남길 적 장판 ("ice")
@@ -70,12 +74,22 @@ func _process(delta: float) -> void:
 			if e in hit_list:
 				continue
 			if position.distance_to(e.position) < radius + e.radius:
+				if from_basic:
+					main.player._on_basic_hit(e, damage, element, vel.normalized() * knock_power)
+					hit_list.append(e)
+					if pierce > 0:
+						pierce -= 1
+						continue
+					_hit()
+					return
 				if explode_radius <= 0.0:
 					var kb: Vector2 = vel.normalized() * (160.0 if element == "water" else 80.0)
 					if pull:
 						kb = (main.player.position - e.position).normalized() * 320.0
 						main.spawn_effect("bolt", Vector2.ZERO, {"points": [main.player.position, e.position], "color": GameData.ELEMENTS["dark"]["color"]})
 					main.player.strike(e, damage, element, kb)
+					if q_hit:
+						main.player._on_q_hit(e)
 					if weaken and is_instance_valid(e):
 						e.weak = maxf(e.weak, 4.0)
 				hit_list.append(e)
@@ -111,6 +125,12 @@ func _process(delta: float) -> void:
 		if trail_t <= 0.0:
 			trail_t = 0.03
 			main.spawn_effect("burst", position, {"radius": 3.0, "color": Color("ffb04a"), "life": 0.2})
+	# v0.14: 주인공 투사체는 원소 꼬리 입자 (얼음 = 파편, 꽃 = 꽃잎 …)
+	if team == "player" and element != "" and (element != "fire" or arrow):
+		trail_t -= delta
+		if trail_t <= 0.0:
+			trail_t = 0.07
+			main.spawn_effect("elfx", position, {"el": element, "n": 2})
 	queue_redraw()
 
 
@@ -138,7 +158,17 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, 2.5, Color(0, 0, 0, 0.3))   # 바닥 그림자
 	draw_set_transform_matrix(main.counter)               # 탄은 공중에 떠 있게 똑바로
 	var lift := Vector2(0, -7)
-	if team == "player" and element == "fire":
+	if arrow:
+		# 화살: 가는 선 (원소가 있으면 원소 색). 굵은 화살은 두껍게
+		var sa: Vector2 = main.floor_dir_to_screen(vel).normalized()
+		var acol: Color = Color("eef0ff") if element == "" else GameData.ELEMENTS[element]["color"].lightened(0.2)
+		var w := 2.0 if radius >= 5.0 else 1.0
+		draw_line(lift - sa * 7.0, lift + sa * 4.0, acol, w)
+		draw_line(lift + sa * 4.0, lift + sa * 1.5 + sa.orthogonal() * 2.0, acol, 1.0)
+		draw_line(lift + sa * 4.0, lift + sa * 1.5 - sa.orthogonal() * 2.0, acol, 1.0)
+		draw_line(lift - sa * 7.0, lift - sa * 9.0 + sa.orthogonal() * 2.0, Color("a07850"), 1.0)
+		draw_line(lift - sa * 7.0, lift - sa * 9.0 - sa.orthogonal() * 2.0, Color("a07850"), 1.0)
+	elif team == "player" and element == "fire":
 		draw_circle(lift, 4.0, Color("ff6a2a"))
 		draw_circle(lift, 2.0, Color("fff0a0"))
 	elif team == "player":

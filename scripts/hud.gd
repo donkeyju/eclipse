@@ -150,7 +150,7 @@ func _on_draw() -> void:
 			c.draw_texture_rect(bt, Rect2(7, by - 10, 12, 12), false)   # 축복 그림 작게
 		else:
 			c.draw_rect(Rect2(9, by - 7, 6, 6), col)
-		c.draw_string(sf, Vector2(21, by), b["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col.lightened(0.25))
+		c.draw_string(sf, Vector2(21, by), GameData.weapon_words(b["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col.lightened(0.25))
 		for k in 5:   # 레벨 = 점 5개
 			c.draw_rect(Rect2(122 + k * 6, by - 5, 4, 3), col if k < p.boons[id] else Color(1, 1, 1, 0.12))
 		by += 11.0
@@ -170,7 +170,7 @@ func _on_draw() -> void:
 	var ael: String = p.q_element()
 	var q_col: Color = Color("dfe8ff") if ael == "" else GameData.ELEMENTS[ael]["color"]
 	var slots_info := [
-		["Q", "저승창 돌진" if GameData.weapon == "spear" else "회전 베기", q_col, p.q_cd / p.Q_COOLDOWN],
+		["Q", GameData.WEAPONS[GameData.weapon]["q_name"], q_col, p.q_cd / p.Q_COOLDOWN],
 		["E", e_names[p.e_kind()], e_cols[p.e_kind()], p.e_cd / 1.8],
 	]
 	if p.ult != "":
@@ -342,10 +342,10 @@ func show_rewards(title: String, rewards: Array) -> void:
 		icon.draw.connect(func(): Icons.draw_card_icon(icon, r, Vector2(76, 30)))
 		btn.add_child(icon)
 		var label := Label.new()
-		label.text = r["title"] + "\n\n" + r["desc"]
+		label.text = GameData.weapon_words(r["title"] + "\n\n" + r["desc"])   # v0.14: 무기에 맞춰 낱말 바꾸기
 		# v0.11: 설명이 길면 (보조 능력치 줄 등) 빈 줄을 빼고 글자를 조금 작게 → 카드 밖으로 안 넘치게
 		if (r["title"] + r["desc"]).length() > 62:
-			label.text = r["title"] + "\n" + r["desc"]
+			label.text = GameData.weapon_words(r["title"] + "\n" + r["desc"])
 			label.add_theme_font_size_override("font_size", 11)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -645,7 +645,9 @@ func _weapon_buttons() -> void:
 			can = GameData.weapon != id
 		else:
 			text = "%s  잠김 · 신물 조각 %d개로 해금" % [w["name"], w["shards"]]
-			can = GameData.relic_shards >= w["shards"]
+			if not GameData.weapon_boss_ok(id):
+				text += " · %d장 보스를 쓰러뜨린 뒤" % w["need_boss"]
+			can = GameData.relic_shards >= w["shards"] and GameData.weapon_boss_ok(id)
 		_hub_button(text, can, func():
 			if not id in GameData.unlocked_weapons:
 				GameData.try_unlock_weapon(id)

@@ -43,6 +43,9 @@ func _ready() -> void:
 	if OS.get_environment("SPEAR") == "1":
 		print("spear ", GameData.try_unlock_weapon("spear"))
 		GameData.weapon = "spear"
+	if OS.get_environment("BOW") == "1":   # v0.14 천근 활 (시험이라 조건 무시하고 바로 듦)
+		GameData.unlocked_weapons.append("bow")
+		GameData.weapon = "bow"
 
 func _process(delta: float) -> void:
 	t += delta
@@ -370,9 +373,15 @@ func _process(delta: float) -> void:
 		Input.action_release(a)
 	if enemies.size() > 0:
 		var target = enemies[0]
-		if (target.position - p.position).length() > 20:
+		var bow: bool = GameData.weapon == "bow"
+		if (target.position - p.position).length() > (45 if bow else 20):
 			_walk_to(p, target.position)
-		Input.action_press("attack")
+		elif bow:
+			p.aim = (target.position - p.position).normalized()
+		if not bow:
+			Input.action_press("attack")
+		elif fmod(t, 3.0) < 0.9 or int(t * 5) % 2 == 0:   # 활: 짧게 톡톡 (가끔 꾹 눌러 모아 쏘기)
+			Input.action_press("attack")
 		if randf() < 0.05: Input.action_press("skill_1")
 		if randf() < 0.08: Input.action_press("skill_2")
 		if randf() < 0.02: Input.action_press("combo")
