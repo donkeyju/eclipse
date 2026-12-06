@@ -8,10 +8,11 @@
 1. 팔레트: [eclipse38_palette.png](https://github.com/donkeyju/eclipse/blob/claude/project-thread-nk4g6n/art/palette/eclipse38_palette.png)
 2. 픽셀 크기·외곽선 비교용: [불멧돼지 걷기](https://github.com/donkeyju/eclipse/blob/main/art/sprites/monsters/s3_fireboar/SW_walk.png) — 3스테이지에서 가장 깔끔하게 나온 시트라서 이걸로 바꿨어요
 
-## 4스테이지 분위기 — 3스테이지보다 더 어둡게 (사용자 요청)
+## 4스테이지 분위기 — 단계마다 한 칸씩 더 어둡게 (사용자 요청)
 
-- 3스테이지가 "귀엽지 않게, 무겁게"였다면, 4스테이지는 **공포에 가깝게**: 달빛 원 밖은 거의 깜깜하고, 몬스터는 **어둠 속 실루엣 + 빛나는 눈**이 먼저 보여요.
-- 몸은 **거의 검정·차가운 짙은 회색·짙은 청색(#0d0a10, #1a1420, #2e2a33, #45404a, #2f6fb0)**.
+- 규칙: **스테이지가 갈수록 점점 어두워져요. 가장 어두운 건 5스테이지.** 그래서 4스테이지는 3스테이지보다 한 단계 어둡지만, 5스테이지가 더 내려갈 여지를 남겨 둬요.
+- 3스테이지가 "귀엽지 않게, 무겁게"였다면, 4스테이지는 **차갑고 음산하게**: 몸은 **짙은 회색·짙은 청색(#1a1420, #2e2a33, #45404a, #615a63, #2f6fb0)**이 중심이고, 중간 밝기 회색(#615a63)으로 형태는 읽히게 해요.
+- 몬스터는 **어두운 실루엣 + 빛나는 눈**이 먼저 보이지만, 완전히 깜깜하지는 않아요 (그건 5스테이지 몫).
 - **창백한 달빛(#a8d0e8)은 가장자리를 스치는 가는 테두리 빛과 눈에만.** 몸 전체를 밝게 칠하지 않아요.
 - 따뜻한 색은 **불개의 눈·입 속 불씨**만 (#a8321c, #d0561c 작은 점).
 - 보라 2색(#4a3a5e, #6e5a86)은 주인공 전용이라 절대 안 씀.
@@ -21,7 +22,7 @@
 ## ① 디자인 공통 꼬리 — `[SPEC]` 자리에 붙여 넣기
 
 ```
-[SPEC] Strict pixel art for a dark isometric action game. ONE frame, [SIZE]x[SIZE] art pixels, upscaled exactly 8x (every art pixel is a perfect 8x8 block). Facing south-west (lower-left), 3/4 view. Solid #FF00FF background, no text, no effects or glow. Use ONLY the attached 38-color palette; never the two violets #4a3a5e and #6e5a86. HORROR TONE, darker than any earlier stage: the body is almost black, cold dark grey and deep blue (#0d0a10, #1a1420, #2e2a33, #45404a, #2f6fb0); pale moonlight #a8d0e8 ONLY as a thin rim light on one edge and in the eyes; it should read as a dark silhouette with glowing eyes. NOT cute, NOT chibi: realistic or gaunt, unsettling proportions, no smiles, no big round eyes. 1-pixel darkest outline (#0d0a10), 2-3 hard shading steps. Match ONLY the outline thickness and pixel size of the attached boar, not its colors.
+[SPEC] Strict pixel art for a dark isometric action game. ONE frame, [SIZE]x[SIZE] art pixels, upscaled exactly 8x (every art pixel is a perfect 8x8 block). Facing south-west (lower-left), 3/4 view. Solid #FF00FF background, no text, no effects or glow. Use ONLY the attached 38-color palette; never the two violets #4a3a5e and #6e5a86. COLD, EERIE TONE, one step darker than the previous stage but not pitch black: the body is cold dark grey and deep blue (#1a1420, #2e2a33, #45404a, #615a63, #2f6fb0), with enough mid-grey that the shape still reads; pale moonlight #a8d0e8 ONLY as a thin rim light on one edge and in the eyes; dark silhouette with glowing eyes. NOT cute, NOT chibi: realistic or gaunt, unsettling proportions, no smiles, no big round eyes. 1-pixel darkest outline (#0d0a10), 2-3 hard shading steps. Match ONLY the outline thickness and pixel size of the attached boar, not its colors.
 ```
 
 ## ② 전체 시트 공통 꼬리 — `[SHEET]` 자리에 붙여 넣기
@@ -117,4 +118,5 @@ Design the Second Moon, a huge dead moon spirit floating in the night sky: a pal
 
 - 북서 칸이 오른쪽을 보면, 보라색이 섞이면, 너무 밝으면 → 그대로 올려 주세요. 제가 고쳐요.
 - 칸마다 크기가 다르면 → `Same sheet again, but the monster must be the SAME size in every cell.`
-- 너무 밝게 나오면 → `Same design, but much darker: almost black body, moonlight only as a thin rim and the eyes.`
+- 너무 밝게 나오면 → `Same design, but darker: dark grey-blue body, moonlight only as a thin rim and the eyes.`
+- 너무 깜깜해서 모양이 안 보이면 → `Same design, slightly lighter mid-greys so the shape reads.`
