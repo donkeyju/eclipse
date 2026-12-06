@@ -5,6 +5,8 @@
 #   ice   : 달문장 얼음 창이 떨어진 얼음 바닥 (안에 있으면 느려짐)
 #   spark : 구름말이 달려간 자리에 남는 전기 줄
 #   wave  : 천둥북 고수의 동그란 충격파 (점점 커짐, 대시 무적으로 통과)
+#   beam  : 볕살 거울의 광선 (한순간, 긴 줄)            (v0.13 3장)
+#   burst : 예고 원 → 펑 (두 번째 해의 햇살 기둥, 삼족오 내리꽂기)
 # 바닥에 그려지므로 캐릭터보다 뒤에 보입니다.
 # ---------------------------------------------------------------
 class_name EnemyZone
@@ -62,6 +64,18 @@ func _process(delta: float) -> void:
 			if not hit_done and absf(rel.length() - _wave_r()) < 7.0 and p.dash_time <= 0.0 and p.invuln <= 0.0:
 				hit_done = true
 				p.take_damage(dmg)
+		"beam":
+			var qb := Geometry2D.get_closest_point_to_segment(rel, Vector2.ZERO, b)
+			if not hit_done and rel.distance_to(qb) < 7.0 and p.dash_time <= 0.0:
+				hit_done = true
+				p.take_damage(dmg)
+		"burst":
+			if not hit_done:
+				hit_done = true
+				main.spawn_effect("burst", position, {"radius": r, "color": Color("ffb04a")})
+				main.shake(2.5)
+				if rel.length() < r + 6.0 and p.dash_time <= 0.0:
+					p.take_damage(dmg)
 
 
 func _draw() -> void:
@@ -92,6 +106,12 @@ func _draw() -> void:
 				pts.append(b * (float(i) / n) + side * j)
 			draw_polyline(pts, Color(0.95, 0.88, 0.38, 0.35 * fade), 5.0)
 			draw_polyline(pts, Color(1.0, 0.96, 0.7, 0.9 * fade), 1.5)
+		"beam":
+			var bw := 1.0 - clampf((t - delay) / life, 0.0, 1.0)
+			draw_line(Vector2.ZERO, b, Color(1.0, 0.55, 0.2, 0.5 * bw), 7.0)
+			draw_line(Vector2.ZERO, b, Color(1.0, 0.92, 0.6, bw), 2.5)
+		"burst":
+			draw_circle(Vector2.ZERO, r, Color(1.0, 0.6, 0.25, 0.4 * fade))
 		"wave":
 			var wr := _wave_r()
 			draw_arc(Vector2.ZERO, wr, 0, TAU, 40, Color(0.95, 0.88, 0.38, 0.85), 3.0)

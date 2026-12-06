@@ -176,12 +176,26 @@ var hazard_t := 0.0
 var floor_pick := {}          # 칸 -> 바닥 그림 번호 (방마다 무작위)
 static var tex := {}          # 그림 파일 모음 (한 번만 불러옴)
 # v0.12 2장 천지왕의 궁전
-var theme := "s1"             # "s1" = 1장(박 넝쿨 길) / "s2" = 2장(궁전)
+var theme := "s1"             # "s1" = 1장(박 넝쿨 길) / "s2" = 2장(궁전) / "s3" = 3장(해 사냥)
 var bolt_phase := {}          # 번개 칸 -> 칸마다 다른 시작 시각 (한꺼번에 안 떨어지게)
 var wall_pieces: Array = []   # 2장 뒤쪽 벽 조각들 (뒤에서 앞 순서로 그림)
 var open_cells: Array = []    # 열린 문 칸 (2장 문루 그림을 열린 문으로 바꿈)
 const S2_PROPS := ["banner", "bell", "drum", "gate_closed", "gate_open", "haetae", "hanging_lantern", "incense",
 	"railing_long", "railing_post", "railing_short", "steps2", "stone_lantern", "sun_moon_medallion", "tile_pile"]
+const S3_PROPS := ["arrow_stand", "banner", "bones", "boulder", "brazier", "gate_closed", "gate_open", "jars", "obelisk",
+	"rope_posts", "skull", "standing_stone", "steps2", "stump", "sun_boss_emblem", "sun_slab"]
+# 장마다 다른 "얇은 벽 판" 그림의 기준점 (그림 속 픽셀 좌표 = 바닥 경계선에 닿는 점)
+#   col = "/" 벽 판의 왼쪽 아래 끝, row = "\" 벽 판의 오른쪽 아래 끝, apex = 안쪽 모서리 꼭짓점, pillar = 기둥 발
+#   gate = 문(닫힘/열림) 그림의 왼쪽 아래 끝, gate_cells = 문 그림이 차지하는 칸 수, gate_at = 문 칸 g 에서 그 끝까지 (칸)
+const THEME_ART := {
+	"s2": {"col": Vector2(6, 84), "row": Vector2(51, 84), "corners": [10, 11], "apex": Vector2(30, 62), "pillar": 12,
+		"pillar_base": Vector2(19, 81), "gate": Vector2(43, 83), "gate_before": 1, "gate_after": 1, "gate_at": 1.7, "medallion": "sun_moon_medallion",
+		"door": Color("5a1a1a"), "door_h": 40.0},
+	"s3": {"col": Vector2(3, 49), "row": Vector2(50, 48), "corners": [11, 12], "apex": Vector2(20, 31), "pillar": 8,
+		"pillar_base": Vector2(17, 46), "gate": Vector2(4, 68), "gate_before": 1, "gate_after": 2, "gate_at": 3.0, "medallion": "sun_boss_emblem",
+		"door": Color("3a2a26"), "door_h": 26.0},
+}
+var clouds: Array = []        # 3장 구름 그늘 [위치, 속도, 반지름] (바닥 좌표)
 
 
 static func load_textures() -> void:
@@ -211,6 +225,16 @@ static func load_textures() -> void:
 		tex["s2haz%d" % i] = load(b2 + "hazard/%02d.png" % i)
 	for n in S2_PROPS:
 		tex["s2_" + n] = load(b2 + "props/%s.png" % n)
+	# v0.13 3장 해 사냥 그림
+	var b3 := "res://art/maps/ch3/"
+	for i in 16:
+		tex["s3floor%d" % i] = load(b3 + "floor/%02d.png" % i)
+	for i in 14:
+		tex["s3wall%d" % i] = load(b3 + "walls/%02d.png" % i)
+	for i in 6:
+		tex["s3haz%d" % i] = load(b3 + "hazard/%02d.png" % i)
+	for n in S3_PROPS:
+		tex["s3_" + n] = load(b3 + "props/%s.png" % n)
 	tex["old_rubble0"] = load(base + "v1/walls/03.png")
 	tex["old_rubble1"] = load(base + "v1/walls/07.png")
 
@@ -228,7 +252,10 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 	floor_pick.clear()
 	bolt_phase.clear()
 	open_cells.clear()
-	theme = "s2" if main.stage >= 2 and layout_name != "village" else "s1"
+	theme = "s1"
+	if layout_name != "village" and main.stage >= 2:
+		theme = "s3" if main.stage >= 3 else "s2"
+	clouds.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	# 가끔 좌우(대각선) 뒤집기 → 같은 배치도 다르게 보임
@@ -252,7 +279,7 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 					gate_cells.append(Vector2i(x, y))
 					var gb := Obstacle.new()     # 문이 열리기 전에는 그냥 돌담
 					gb.setup(main, "#", center)
-					gb.variant = "none" if theme == "s2" else "pillar"   # 2장은 벽 그림에 닫힌 문루가 그려져 있음
+					gb.variant = "none" if theme != "s1" else "pillar"   # 2장은 벽 그림에 닫힌 문루가 그려져 있음
 					main.add_entity(gb)
 					gate_blocks.append(gb)
 				"m":
@@ -269,13 +296,13 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 					main.add_entity(deco)
 					grid[y][x] = "."
 				"#", "t", "T", "d", "f", "w", "s", "h", "H", "x", "P", "g":
-					if theme == "s2" and ch == "#" and (x == 0 or y == 0):
+					if theme != "s1" and ch == "#" and (x == 0 or y == 0):
 						floor_pick[Vector2i(x, y)] = 0
 						continue   # 2장: 뒤쪽 벽은 칸 덩어리가 아니라 얇은 벽 판으로 따로 그림 (_build_s2_walls)
 					var o := Obstacle.new()
 					o.setup(main, ch, center)
-					if theme == "s2":
-						o.variant = _s2_prop(ch, rng)
+					if theme != "s1":
+						o.variant = _s2_prop(ch, rng) if theme == "s2" else _s3_prop(ch, rng)
 					elif ch == "#":
 						# 방 테두리 = 높은 돌담 기둥 / 방 안쪽 = 낮은 무너진 담 (엄폐물이 캐릭터를 가리지 않게)
 						var edge := x == 0 or y == 0 or x == w - 1 or y == h - 1
@@ -290,6 +317,18 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 					b.setup(main, "pot" if ch == "p" else "chest", center)
 					main.add_entity(b)
 					grid[y][x] = "."
+			if theme == "s3":
+				# 3장 바닥: 붉은 돌판(0~5)이 대부분, 재 더미(8~11) 가끔, 용암 금·해 무늬(6·7) 드물게
+				var p3: int = rng.randi_range(0, 5)
+				var r3 := rng.randf()
+				if r3 < 0.03:
+					p3 = rng.randi_range(10, 11)
+				elif r3 < 0.17:
+					p3 = rng.randi_range(6, 7)
+				floor_pick[Vector2i(x, y)] = p3
+				if grid[y][x] == "~":
+					bolt_phase[Vector2i(x, y)] = rng.randf() * BOLT_CYCLE
+				continue
 			if theme == "s2":
 				# 2장 바닥: 거의 민무늬 돌판(0·2·5)이 대부분, 물웅덩이·구름 무늬·금간 돌은 가끔
 				var pool := [0, 0, 2, 2, 5, 5, 3, 9, 10]
@@ -313,9 +352,14 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 				pick += 16
 			floor_pick[Vector2i(x, y)] = pick
 	wall_pieces.clear()
-	if theme == "s2":
+	if theme != "s1":
 		_build_s2_walls(rng)
 		_spawn_bolts()
+	if theme == "s3":
+		# 구름 그늘 3~4개: 방 위를 천천히 흘러감 (이 안에 있으면 열기가 식음)
+		for i in 3 + (1 if layout_name == "boss" else 0):
+			clouds.append([Vector2(rng.randf() * rect.size.x, rng.randf() * rect.size.y),
+				Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(7.0, 12.0), rng.randf_range(30.0, 40.0)])
 	queue_redraw()
 
 
@@ -324,6 +368,20 @@ func _s2_prop(ch: String, rng: RandomNumberGenerator) -> String:
 	var opts: Array = {"#": ["stone_lantern", "tile_pile", "railing_post", "stone_lantern"], "t": ["stone_lantern", "stone_lantern", "haetae"],
 		"T": ["bell", "banner"], "d": ["haetae"], "f": ["railing_short"], "w": ["drum"], "s": ["incense"], "h": ["drum"]}.get(ch, ["stone_lantern"])
 	return "s2_" + opts[rng.randi_range(0, opts.size() - 1)]
+
+
+func _s3_prop(ch: String, rng: RandomNumberGenerator) -> String:
+	var opts: Array = {"#": ["standing_stone", "jars", "stump", "standing_stone", "sun_slab"], "t": ["obelisk", "standing_stone"],
+		"T": ["banner", "rope_posts"], "d": ["sun_slab"], "f": ["rope_posts"], "w": ["brazier"], "s": ["bones", "skull"], "h": ["stump"]}.get(ch, ["standing_stone"])
+	return "s3_" + opts[rng.randi_range(0, opts.size() - 1)]
+
+
+# 이 바닥 위치가 구름 그늘 안인지 (3장)
+func in_shade(p: Vector2) -> bool:
+	for c in clouds:
+		if p.distance_to(c[0]) < c[2]:
+			return true
+	return false
 
 
 func _scr(fx: float, fy: float) -> Vector2:
@@ -338,7 +396,15 @@ func _scr(fx: float, fy: float) -> Vector2:
 #   두 벽이 만나는 안쪽 모서리 = 10~11, 판이 끊기는 곳 = 붉은 기둥 12
 # 문(G) 자리: 주변에 여유가 있으면 문루(지붕 달린 문) 그림, 문끼리 붙어 있으면 기둥 두 개 + 문짝
 func _build_s2_walls(rng: RandomNumberGenerator) -> void:
-	_add_piece("s2wall%d" % (10 + rng.randi_range(0, 1)), _scr(CELL, CELL) - Vector2(30, 62), _scr(CELL, CELL).y - 1.0)
+	var A: Dictionary = THEME_ART[theme]
+	var wk := theme + "wall%d"
+	var col_a: Vector2 = A["col"]
+	var row_a: Vector2 = A["row"]
+	var corners: Array = A["corners"]
+	_add_piece(wk % corners[rng.randi_range(0, 1)], _scr(CELL, CELL) - A["apex"], _scr(CELL, CELL).y - 1.0)
+	var gw: float = tex[theme + "_gate_closed"].get_width()
+	var gb: int = A["gate_before"]
+	var ga: int = A["gate_after"]
 	for side in ["col", "row"]:
 		var n := h if side == "col" else w
 		var cell_at := func(i: int) -> Vector2i: return Vector2i(0, i) if side == "col" else Vector2i(i, 0)
@@ -349,20 +415,22 @@ func _build_s2_walls(rng: RandomNumberGenerator) -> void:
 				gates.append(i)
 		var taken := {}
 		for g in gates:
-			var crowded: bool = gates.any(func(o): return o != g and absi(o - g) <= 3) or g < 3 or g > n - 2
+			var crowded: bool = gates.any(func(o): return o != g and absi(o - g) <= gb + ga + 1) or g < 2 + gb or g > n - 1 - ga
 			if crowded:
 				taken[g] = true
 				_add_door(cell_at.call(g), line.call(float(g)), line.call(g + 1.0))
 				_add_pillar(line.call(float(g)))
 				_add_pillar(line.call(g + 1.0))
 			else:
-				for k in [g - 1, g, g + 1]:
+				for k in range(g - gb, g + ga + 1):
 					taken[k] = true
-				var q: Vector2 = line.call(g + 1.7)
+				var q: Vector2 = line.call(g + A["gate_at"])
+				var ga_px: Vector2 = A["gate"]
+				var anchor := ga_px if side == "col" else Vector2(gw - 1.0 - ga_px.x, ga_px.y)
 				var key := "house:%d:%d" % [cell_at.call(g).x, cell_at.call(g).y]
-				wall_pieces.append({"key": key, "pos": q - (Vector2(43, 83) if side == "col" else Vector2(70, 83)), "flip": side == "row", "sort": q.y + 26.0, "cell": cell_at.call(g)})
-				_add_pillar(line.call(g - 1.0))
-				_add_pillar(line.call(g + 2.0))
+				wall_pieces.append({"key": key, "pos": q - anchor, "flip": side == "row", "sort": q.y + 26.0, "cell": cell_at.call(g)})
+				_add_pillar(line.call(float(g - gb)))
+				_add_pillar(line.call(float(g + ga + 1)))
 		var i := 2
 		while i < n:
 			if taken.has(i) or char_at(cell_at.call(i)) != "#":
@@ -375,16 +443,18 @@ func _build_s2_walls(rng: RandomNumberGenerator) -> void:
 				v += 4
 			if two:
 				var p: Vector2 = line.call(i + 2.0)
-				_add_piece("s2wall%d" % v, p - (Vector2(6, 84) if side == "col" else Vector2(51, 84)), p.y)
+				_add_piece(wk % v, p - (col_a if side == "col" else row_a), p.y)
 				i += 2
 			else:
 				# 한 칸만 남으면 판의 반쪽만 그리고, 잘린 곳은 기둥으로 가림
 				var p1: Vector2 = line.call(i + 1.0)
+				var t: Texture2D = tex[wk % v]
 				if side == "col":
-					wall_pieces.append({"key": "s2wall%d" % v, "pos": p1 - Vector2(6, 84), "region": Rect2(0, 0, 31, 83), "sort": p1.y})
+					wall_pieces.append({"key": wk % v, "pos": p1 - col_a, "region": Rect2(0, 0, col_a.x + 25.0, t.get_height()), "sort": p1.y})
 				else:
-					wall_pieces.append({"key": "s2wall%d" % v, "pos": p1 - Vector2(51, 84) + Vector2(26, 0), "region": Rect2(26, 0, 31, 82), "sort": p1.y})
-				_add_pillar(line.call(float(i)) if side == "col" else line.call(float(i)))
+					var x0 := row_a.x - 25.0
+					wall_pieces.append({"key": wk % v, "pos": p1 - row_a + Vector2(x0, 0), "region": Rect2(x0, 0, t.get_width() - x0, t.get_height()), "sort": p1.y})
+				_add_pillar(line.call(float(i)))
 				i += 1
 	wall_pieces.sort_custom(func(a, b): return a["sort"] < b["sort"])
 
@@ -394,7 +464,8 @@ func _add_piece(key: String, pos: Vector2, sort: float) -> void:
 
 
 func _add_pillar(q: Vector2) -> void:
-	wall_pieces.append({"key": "s2wall12", "pos": q - Vector2(19, 81), "sort": q.y + 0.5})
+	var A: Dictionary = THEME_ART[theme]
+	wall_pieces.append({"key": theme + "wall%d" % A["pillar"], "pos": q - A["pillar_base"], "sort": q.y + 0.5})
 
 
 func _add_door(c: Vector2i, a: Vector2, b: Vector2) -> void:
@@ -484,7 +555,7 @@ func fire_on() -> bool:
 
 
 func is_hazard(p: Vector2) -> bool:
-	if theme == "s2":
+	if theme != "s1":
 		return char_at(cell_of(p)) == "~" and bolt_frame(cell_of(p)) == 3
 	return char_at(cell_of(p)) == "~" and fire_on()
 
@@ -544,13 +615,19 @@ func random_free_spot(away_from: Vector2, min_d: float, max_d: float) -> Vector2
 
 func _process(delta: float) -> void:
 	hazard_t += delta
+	for cl in clouds:   # 구름 그늘이 흘러가다 방 끝에서 튕겨 돌아옴
+		cl[0] += cl[1] * delta
+		if cl[0].x < 0.0 or cl[0].x > rect.size.x:
+			cl[1].x = -cl[1].x
+		if cl[0].y < 0.0 or cl[0].y > rect.size.y:
+			cl[1].y = -cl[1].y
 	queue_redraw()   # 불씨 바닥이 일렁이도록
 
 
 func _draw() -> void:
 	# 바닥 타일을 화면 좌표로 그림 (counter 로 아이소메트릭 비틀림을 되돌림)
 	draw_set_transform_matrix(main.counter)
-	if theme == "s2":
+	if theme != "s1":
 		_draw_s2()
 		return
 	var ff := fire_frame()
@@ -595,16 +672,16 @@ func _draw_s2() -> void:
 			var top := _scr(x * CELL, y * CELL)
 			if ch == "~":
 				var bf := bolt_frame(c)
-				var ht: Texture2D = tex["s2haz%d" % (0 if bf == 3 or bf == 4 else bf)]
+				var ht: Texture2D = tex[theme + "haz%d" % (0 if bf == 3 or bf == 4 else bf)]
 				draw_texture(ht, top + Vector2(-24, 24 - ht.get_height()))
 				continue
 			# 앞쪽 가장자리(낭떠러지 쪽)는 돌 턱이 있는 가장자리 타일
 			var se := x == w - 1 or char_at(Vector2i(x + 1, y)) == " "
 			var sw := y == h - 1 or char_at(Vector2i(x, y + 1)) == " "
 			if se and sw:
-				draw_texture(tex["s2floor14"], top + Vector2(-24, 0))
+				draw_texture(tex[theme + "floor14"], top + Vector2(-24, 0))
 			elif se or sw:
-				var et: Texture2D = tex["s2floor%d" % (12 + (x + y) % 2)]
+				var et: Texture2D = tex[theme + "floor%d" % (12 + (x + y) % 2)]
 				if sw:
 					# 반대쪽 가장자리는 좌우로 뒤집어 씀
 					draw_set_transform_matrix(main.counter * Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(2.0 * top.x, 0)))
@@ -613,12 +690,19 @@ func _draw_s2() -> void:
 				else:
 					draw_texture(et, top + Vector2(-24, 0))
 			else:
-				draw_texture(tex["s2floor%d" % floor_pick.get(c, 0)], top + Vector2(-24, 0))
+				draw_texture(tex[theme + "floor%d" % floor_pick.get(c, 0)], top + Vector2(-24, 0))
 	# 보스 방 가운데 해·달 문양 (바닥에 새김)
 	if main.room >= main.MAX_ROOMS:
-		var md: Texture2D = tex["s2_sun_moon_medallion"]
+		var md: Texture2D = tex[theme + "_" + THEME_ART[theme]["medallion"]]
 		var cpos := _scr(w * CELL * 0.5, h * CELL * 0.5)
 		draw_texture(md, cpos - md.get_size() * 0.5)
+	# 3장 구름 그늘 (바닥 좌표로 그려서 자동으로 납작한 타원이 됨)
+	if theme == "s3":
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+		for cl in clouds:
+			draw_circle(cl[0], cl[2], Color(0.05, 0.03, 0.06, 0.38))
+			draw_circle(cl[0], cl[2] * 0.75, Color(0.05, 0.03, 0.06, 0.15))
+		draw_set_transform_matrix(main.counter)
 	# 뒤쪽 벽 (뒤에서 앞 순서)
 	for pc in wall_pieces:
 		var key: String = pc["key"]
@@ -627,16 +711,18 @@ func _draw_s2() -> void:
 			var b: Vector2 = pc["b"]
 			var opened: bool = pc["cell"] in open_cells
 			var face := PackedVector2Array([a, b, b - Vector2(0, 40), a - Vector2(0, 40)])
-			draw_colored_polygon(face, Color("1a1420") if opened else Color("5a1a1a"))
+			var dh: float = THEME_ART[theme]["door_h"]
+			face = PackedVector2Array([a, b, b - Vector2(0, dh), a - Vector2(0, dh)])
+			draw_colored_polygon(face, Color("1a1420") if opened else THEME_ART[theme]["door"])
 			if not opened:
 				var mid := (a + b) * 0.5
-				draw_line(mid, mid - Vector2(0, 40), Color("2a0e10"), 1.0)
+				draw_line(mid, mid - Vector2(0, dh), Color("2a0e10"), 1.0)
 				draw_circle(mid - Vector2(3, 20), 1.0, Color("b0844a"))
 				draw_circle(mid - Vector2(-3, 20), 1.0, Color("b0844a"))
 			draw_polyline(face + PackedVector2Array([a]), Color("0d0a10"), 1.0)
 			continue
 		if key.begins_with("house:"):
-			var gt: Texture2D = tex["s2_gate_open" if pc["cell"] in open_cells else "s2_gate_closed"]
+			var gt: Texture2D = tex[theme + ("_gate_open" if pc["cell"] in open_cells else "_gate_closed")]
 			if pc.get("flip", false):
 				draw_set_transform_matrix(main.counter * Transform2D(Vector2(-1, 0), Vector2(0, 1), pc["pos"] + Vector2(gt.get_width(), 0)))
 				draw_texture(gt, Vector2.ZERO)

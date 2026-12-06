@@ -51,8 +51,21 @@ const ROOM_WAVES_2 := [
 	[["sun_gen", "moon_gen"]],
 ]
 const ELITE_WAVES_2 := [["s2_elite", "s2_jol", "s2_jol"], ["s2_drum", "s2_horse"]]
-const MAX_STAGE := 2   # 지금 만들어진 마지막 장
-const STAGE_NAMES := {1: "박 넝쿨 길", 2: "천지왕의 궁전"}
+# v0.13 3장 해 사냥 (해 계열: 화상 안 걸림, 물을 맞으면 증발)
+#   s3_bul 불똥이(졸개, 죽은 자리에 불씨) · s3_mirror 볕살 거울(제자리 광선) · s3_boar 불멧돼지(돌진 + 불길, 벽에 쾅 하면 기절)
+#   s3_hwaro 화로 지기(동료 공격력 올림, 화로를 깨면 약해짐) · s3_heuk 흑점 덩이(부풀었다 폭발, 물 맞으면 피식)
+const ROOM_WAVES_3 := [
+	[["s3_bul", "s3_bul", "s3_bul"], ["s3_bul", "s3_bul", "s3_mirror"]],
+	[["s3_bul", "s3_bul", "s3_mirror", "s3_boar"], ["s3_heuk", "s3_bul", "s3_bul"]],
+	[["s3_boar", "s3_mirror", "s3_bul", "s3_hwaro"], ["s3_heuk", "s3_heuk", "s3_bul", "s3_bul"]],
+	[["s3_boar", "s3_boar", "s3_hwaro", "s3_bul", "s3_bul"], ["s3_mirror", "s3_mirror", "s3_heuk", "s3_bul", "s3_boar"]],
+	[["s3_mirror", "s3_boar", "s3_hwaro", "s3_heuk", "s3_bul"], ["s3_boar", "s3_boar", "s3_bul", "s3_bul", "s3_heuk"]],
+	[["s3_boar", "s3_mirror", "s3_hwaro", "s3_heuk", "s3_bul"], ["s3_boar", "s3_mirror", "s3_mirror", "s3_bul", "s3_bul", "s3_heuk"]],
+	[["second_sun"]],
+]
+const ELITE_WAVES_3 := [["s3_elite", "s3_bul", "s3_bul"], ["s3_mirror", "s3_boar"]]
+const MAX_STAGE := 3   # 지금 만들어진 마지막 장
+const STAGE_NAMES := {1: "박 넝쿨 길", 2: "천지왕의 궁전", 3: "해 사냥"}
 
 var player: Player
 var hud: Hud
@@ -285,6 +298,8 @@ func dev_jump_to_boss() -> void:
 
 # 지금 방의 웨이브 목록 (엘리트 방이면 엘리트 웨이브)
 func room_waves() -> Array:
+	if stage >= 3:
+		return ELITE_WAVES_3 if elite_room else ROOM_WAVES_3[room - 1]
 	if stage >= 2:
 		return ELITE_WAVES_2 if elite_room else ROOM_WAVES_2[room - 1]
 	return ELITE_WAVES if elite_room else ROOM_WAVES[room - 1]
@@ -299,7 +314,9 @@ func _next_room(reward: Dictionary) -> void:
 	if room >= MAX_ROOMS:
 		_build_room("boss")
 		state = "fight"
-		if stage >= 2:
+		if stage >= 3:
+			hud.show_message("보스 방! 하늘에 뜬 두 번째 해 — 흑점이 열릴 때 치세요", Color("ff8a3a"), 3.0)
+		elif stage >= 2:
 			hud.show_message("보스 방! 궁전 수문장 해문장·달문장 — 둘을 떼어 놓으세요", Color("ffd070"), 3.0)
 		else:
 			hud.show_message("보스 방! 하늘 덩굴 끝의 대박 괴물이 나타났다", Color("ff8090"), 3.0)
@@ -317,7 +334,7 @@ func _next_room(reward: Dictionary) -> void:
 	if player.lv("water_veil") > 0:
 		player.shield = 1 + int((player.lv("water_veil") - 1) / 2)   # Lv1·3·5 → 1·2·3번
 	if elite_room:
-		hud.show_message("엘리트 방! %s이(가) 길을 막는다 — 보상 2번" % ("뇌해태" if stage >= 2 else "가시박 왕"), Color("ffb070"), 2.5)
+		hud.show_message("엘리트 방! %s이(가) 길을 막는다 — 보상 2번" % ["가시박 왕", "뇌해태", "삼족오"][mini(stage, 3) - 1], Color("ffb070"), 2.5)
 	else:
 		hud.show_message("방 %d / %d — 보상: %s" % [room, MAX_ROOMS - 1, Icons.reward_name(reward)], Color.WHITE, 2.0)
 
@@ -325,7 +342,7 @@ func _next_room(reward: Dictionary) -> void:
 func _spawn_wave(list: Array) -> void:
 	list = list.duplicate()
 	if wave == 0 and curse_on("more_enemies") and not room >= MAX_ROOMS:
-		list.append_array(["s2_jol", "s2_jol"] if stage >= 2 else ["slime", "slime"])   # 저주: 방마다 적 +2
+		list.append_array([["slime", "slime"], ["s2_jol", "s2_jol"], ["s3_bul", "s3_bul"]][mini(stage, 3) - 1])   # 저주: 방마다 적 +2
 	for kind in list:
 		var pos := room_map.random_free_spot(player.position, 90.0, 230.0)
 		if kind == "boss":
@@ -334,6 +351,8 @@ func _spawn_wave(list: Array) -> void:
 			pos = room_map.cell_center(Vector2i(5, 3))
 		elif kind == "moon_gen":
 			pos = room_map.cell_center(Vector2i(3, 6))
+		elif kind == "second_sun":
+			pos = room_map.cell_center(Vector2i(5, 5))
 		spawn_effect("spawn", pos, {})
 		pending_spawns += 1
 		# 0.6초 뒤에 진짜 등장 (그 동안 빨간 표시가 보임)
@@ -476,7 +495,7 @@ func _open_gates() -> void:
 	for i in spots.size():
 		var g := Gate.new()
 		g.setup(self, spots[i], rewards[i])
-		g.palace = room_map.theme == "s2" and i < cells.size()
+		g.palace = room_map.theme != "s1" and i < cells.size()
 		g.masked = curse_on("hide_gates")   # 저주: 문 위 보상 그림 숨김
 		entities.add_child(g)
 	hud.show_message("문이 열렸다! 원하는 보상의 문으로 들어가세요", Color("ffe14d"), 2.5)

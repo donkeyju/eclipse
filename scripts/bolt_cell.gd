@@ -31,13 +31,14 @@ func _process(_delta: float) -> void:
 
 
 func _strike() -> void:
-	Sfx.play("zap")
+	var sun: bool = map.theme == "s3"   # 3장: 번개 대신 햇빛 기둥 (원소 없는 피해)
+	Sfx.play("boom" if sun else "zap")
 	if main.player.position.distance_to(position) < 60.0:
 		main.shake(2.0)
-	# 칸 위의 적에게 번개 (크기가 큰 적도 맞음)
+	# 칸 위의 적에게도 떨어짐 (크기가 큰 적도 맞음)
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if map.cell_of(e.position) == cell and e.drop_h <= 0.0:
-			e.take_hit(10.0, "lightning", Vector2.ZERO)
+			e.take_hit(10.0, "" if sun else "lightning", Vector2.ZERO)
 
 
 func _draw() -> void:
@@ -45,8 +46,8 @@ func _draw() -> void:
 	if f != 3 and f != 4:
 		return
 	draw_set_transform_matrix(main.counter)
-	var t: Texture2D = RoomMap.tex["s2haz%d" % f]
+	var t: Texture2D = RoomMap.tex[map.theme + "haz%d" % f]
 	# 그림 아래 꼭짓점 = 칸 마름모의 아래 꼭짓점 (칸 가운데에서 화면 아래로 12)
 	draw_texture(t, Vector2(-24, 12 - t.get_height()))
 	if f == 3:
-		draw_circle(Vector2(0, 0), 26.0, Color(1.0, 0.95, 0.5, 0.12))
+		draw_circle(Vector2(0, 0), 26.0, Color(1.0, 0.95, 0.5, 0.12) if map.theme == "s2" else Color(1.0, 0.6, 0.25, 0.14))

@@ -55,7 +55,7 @@ func _draw() -> void:
 	draw_set_transform_matrix(main.counter)
 	if variant == "none":
 		return   # 2장 문 자리: 벽 그림(닫힌 문루)이 대신 보임
-	if variant.begins_with("s2_"):
+	if variant.begins_with("s2_") or variant.begins_with("s3_"):
 		# 2장 궁전 소품: 그림 아래쪽 가운데 = 칸 가운데 + 8
 		var st: Texture2D = RoomMap.tex[variant]
 		draw_texture(st, Vector2(-st.get_width() / 2.0, 8 - st.get_height()))

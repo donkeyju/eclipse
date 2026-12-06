@@ -116,6 +116,17 @@ func _on_draw() -> void:
 		x += 10.0
 	if p.shield > 0:
 		c.draw_string(sf, Vector2(x + 2, 30), "물 장막 %d" % p.shield, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("a8d0ff"))
+	# --- v0.13 3장: 햇볕 열기 막대 (가운데 위, 장·방 표 아래) ---
+	if main.room_map.theme == "s3":
+		var hr: float = p.heat / 100.0
+		var shade: bool = main.room_map.in_shade(p.position)
+		_panel(c, Rect2(330, 25, 120, 13))
+		c.draw_rect(Rect2(358, 29, 88, 5), Color("1a0c0c"))
+		var hc := Color("e8892e").lerp(Color("ff3a1a"), hr)
+		if hr > 0.8 and int(Time.get_ticks_msec() / 120) % 2 == 0:
+			hc = Color("ffd070")   # 거의 찼으면 깜빡임
+		c.draw_rect(Rect2(358, 29, 88 * hr, 5), hc)
+		c.draw_string(sf, Vector2(334, 35), "그늘" if shade else "열기", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("a8c8e8") if shade else Color("f2c46a"))
 	# --- 가운데 위: 몇 장 · 몇 번째 방 ---
 	var room_txt: String = "보스 방" if main.room >= main.MAX_ROOMS else "방 %d / %d" % [max(main.room, 1), main.MAX_ROOMS - 1]
 	if main.elite_room:
@@ -188,6 +199,14 @@ func _on_draw() -> void:
 		c.draw_rect(Rect2(290, 328, 200, 7), Color("1a1020"))
 		c.draw_rect(Rect2(291, 329, 198 * boss.hp / boss.max_hp, 5), Color("b03060"))
 		c.draw_rect(Rect2(390, 328, 1, 7), Color("e8d8b0"))   # 절반 표시 (여기서 쪼개짐)
+	elif bosses.size() == 1 and bosses[0].kind == "second_sun":
+		# v0.13 3장 보스
+		var sb = bosses[0]
+		c.draw_string(GameData.small_font, Vector2(360, 324), "두 번째 해", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ff8a3a"))
+		c.draw_rect(Rect2(290, 328, 200, 7), Color("1a1020"))
+		c.draw_rect(Rect2(291, 329, 198 * sb.hp / sb.max_hp, 5), Color("d0561c"))
+		if sb.spots > 0:
+			c.draw_string(GameData.small_font, Vector2(496, 336), "흑점 %d" % sb.spots, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("ffd070"))
 	elif bosses.size() > 0 and bosses[0].kind in ["sun_gen", "moon_gen"]:
 		# v0.12 2장: 해문장·달문장 체력을 나란히
 		c.draw_string(GameData.small_font, Vector2(318, 324), "궁전 수문장 — 해문장 · 달문장", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ffd070"))

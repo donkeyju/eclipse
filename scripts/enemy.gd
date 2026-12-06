@@ -35,12 +35,23 @@ const STATS := {
 	"s2_elite": {"hp": 230.0, "speed": 30.0, "radius": 16.0, "dmg": 20.0},  # 뇌해태 (엘리트)
 	"sun_gen":  {"hp": 560.0, "speed": 30.0, "radius": 18.0, "dmg": 20.0},  # 해문장 (보스)
 	"moon_gen": {"hp": 560.0, "speed": 30.0, "radius": 18.0, "dmg": 18.0},  # 달문장 (보스)
+	# v0.13 3장 해 사냥
+	"s3_bul":    {"hp": 26.0, "speed": 40.0, "radius": 8.0, "dmg": 10.0},   # 불똥이: 몰려와 박치기, 죽은 자리에 불씨
+	"s3_mirror": {"hp": 40.0, "speed": 0.0, "radius": 10.0, "dmg": 14.0},   # 볕살 거울: 제자리 광선
+	"s3_boar":   {"hp": 70.0, "speed": 28.0, "radius": 12.0, "dmg": 18.0},  # 불멧돼지: 돌진 + 불길, 벽에 쾅 → 기절
+	"s3_hwaro":  {"hp": 50.0, "speed": 26.0, "radius": 10.0, "dmg": 8.0},   # 화로 지기: 동료 공격력 올림
+	"s3_heuk":   {"hp": 34.0, "speed": 22.0, "radius": 10.0, "dmg": 22.0},  # 흑점 덩이: 부풀었다 폭발
+	"s3_elite":  {"hp": 240.0, "speed": 44.0, "radius": 15.0, "dmg": 20.0}, # 삼족오 (엘리트, 날아다님)
+	"second_sun": {"hp": 1100.0, "speed": 0.0, "radius": 30.0, "dmg": 22.0}, # 두 번째 해 (보스, 떠 있음)
 }
-const BOSS_KINDS := ["boss", "boss_l", "boss_r", "sun_gen", "moon_gen"]
-const ELITE_KINDS := ["elite", "s2_elite"]
-const ELITE_NAMES := {"elite": "가시박 왕", "s2_elite": "뇌해태"}
+const BOSS_KINDS := ["boss", "boss_l", "boss_r", "sun_gen", "moon_gen", "second_sun"]
+const ELITE_KINDS := ["elite", "s2_elite", "s3_elite"]
+const ELITE_NAMES := {"elite": "가시박 왕", "s2_elite": "뇌해태", "s3_elite": "삼족오"}
+const SUN_KIN := ["s3_bul", "s3_mirror", "s3_boar", "s3_hwaro", "s3_heuk", "s3_elite", "second_sun", "sun_gen"]   # 해 계열: 화상 안 걸림, 물은 증발
+const FLYERS := ["crow", "s3_elite"]      # 날아서 벽을 넘음
+const STAGE_HP := {2: 1.5, 3: 2.1}        # 장마다 일반 몬스터 체력 배율
 const THUNDER_KIN := ["s2_jol", "s2_drum", "s2_horse", "s2_guard", "s2_boy", "s2_elite"]   # 천둥 계열: 대전 상태로 시작, 번개 피해 절반
-const STATIONARY := ["vinehand", "s2_drum"]
+const STATIONARY := ["vinehand", "s2_drum", "s3_mirror", "second_sun"]
 # 엘리트 특성 (하나를 무작위로)
 const ELITE_TRAITS := {"swift": "날쌘", "tough": "단단한", "rage": "성난"}
 
@@ -95,7 +106,17 @@ var charge_from := Vector2.ZERO # 돌진 시작 자리 (구름말 전기 줄)
 var pattern_hit := false  # 이번 공격이 이미 맞혔는지
 var enraged := false      # 보스: 짝이 쓰러지면 분노
 var enrage_t := 0.0       # 분노 그림을 보여 줄 시간
-var evap_cd := 0.0        # 해문장 증발 간격
+var evap_cd := 0.0        # 해 계열 증발 간격
+# v0.13 3장
+var last_el := ""         # 마지막으로 맞은 원소 (불똥이: 물로 잡으면 불씨가 안 남음)
+var trail_t := 0.0        # 불멧돼지 불길 간격
+var buff_t := 0.0         # 화로 지기가 올려 준 공격력 (남은 시간)
+var brazier_hp := 4       # 화로 지기의 화로 (평타 4번 또는 물 한 번이면 깨짐)
+var fizzled := false      # 흑점 덩이가 물에 꺼졌는지
+var dive_to := Vector2.ZERO   # 삼족오가 내리꽂을 곳
+var spots := 0            # 두 번째 해: 열린 흑점 수
+var spot_hits := 0
+var sun_cycle := 0
 
 # v0.10: 1스테이지 몬스터 그림 (48x48 칸 가로 한 줄, 발 줄 44, SW = 왼쪽 아래를 봄 / NW = 왼쪽 위)
 # v0.11: 칸 크기(cell)와 발 줄(feet)이 몬스터마다 다름 (보스 96칸, 반쪽·엘리트 64칸)
@@ -103,13 +124,16 @@ const SPRITE_SET := {"slime": "s1_bakbeolle", "archer": "s1_seed_spitter", "brut
 	"vinehand": "s1_vinehand", "crow": "s1_wind_crow", "elite": "s1_gasibak_elite",
 	"boss": "s1_daebak_boss", "boss_l": "s1_daebak_half_L", "boss_r": "s1_daebak_half_R",
 	"s2_jol": "s2_noejol", "s2_drum": "s2_cheondungbuk", "s2_horse": "s2_gureummal", "s2_guard": "s2_changjol",
-	"s2_boy": "s2_noego", "s2_elite": "s2_noehaetae_elite", "sun_gen": "s2_haemunjang_boss", "moon_gen": "s2_dalmunjang_boss"}
+	"s2_boy": "s2_noego", "s2_elite": "s2_noehaetae_elite", "sun_gen": "s2_haemunjang_boss", "moon_gen": "s2_dalmunjang_boss",
+	"s3_bul": "s3_buldongi", "s3_mirror": "s3_mirror", "s3_boar": "s3_fireboar", "s3_hwaro": "s3_hwaro", "s3_heuk": "s3_heukjeom",
+	"s3_elite": "s3_samjogo_elite", "second_sun": "s3_second_sun_boss"}
 const CELLS := {"boss": [96, 92.0], "boss_l": [64, 60.0], "boss_r": [64, 60.0], "elite": [64, 60.0], "crow": [48, 41.0],
-	"s2_elite": [64, 60.0], "sun_gen": [96, 92.0], "moon_gen": [96, 92.0]}
+	"s2_elite": [64, 60.0], "sun_gen": [96, 92.0], "moon_gen": [96, 92.0], "s3_elite": [64, 56.0], "second_sun": [128, 112.0]}
 const X_OFFSET := {"s2_guard": -6.0}   # 창졸 그림은 몸이 칸 가운데보다 오른쪽에 있음 (창을 앞으로 뻗을 자리)
 const ACTIONS := ["idle", "walk", "windup", "attack", "roll", "hit", "death",
 	"seed_windup", "seed_attack", "roll_windup", "split",
-	"shield", "charge", "cast", "run", "enraged", "throw", "fire"]
+	"shield", "charge", "cast", "run", "enraged", "throw", "fire",
+	"stunned", "broken", "swell", "burst", "fizzle", "fly", "rise", "dive", "fan", "sunspots", "blast"]
 static var msheets := {}       # "slime/SW/walk" -> 그림
 var anim_t := 0.0              # 동작 그림 넘기기용 시간
 var attack_t := 0.0            # 공격 그림을 보여 줄 남은 시간 (쏘기·박치기 직후)
@@ -128,6 +152,7 @@ static func _load_msheets() -> void:
 				if ResourceLoader.exists(path):
 					msheets["%s/%s/%s" % [kind, dir, act]] = load(path)
 	msheets["spear"] = load("res://art/sprites/monsters/s2_dalmunjang_boss/spear_projectile.png")
+	msheets["feather"] = load("res://art/sprites/monsters/s3_samjogo_elite/feather_projectile.png")
 
 
 func setup(_main, _kind: String, room: int) -> void:
@@ -143,8 +168,8 @@ func setup(_main, _kind: String, room: int) -> void:
 	ai_timer = randf_range(0.5, 1.5)
 	if kind in BOSS_KINDS:
 		pass
-	elif main.stage >= 2:
-		max_hp *= 1.5   # 2장 몬스터는 체력 1.5배
+	elif STAGE_HP.has(main.stage):
+		max_hp *= STAGE_HP[main.stage]   # 2장 1.5배, 3장 2.1배
 		hp = max_hp
 	if kind in THUNDER_KIN:
 		charged = 4.0   # 천둥 계열: 처음부터 대전 (불 한 방이면 과부하)
@@ -160,6 +185,10 @@ func setup(_main, _kind: String, room: int) -> void:
 				hp = max_hp
 	if kind == "crow":
 		fly_h = 12.0
+	if kind == "s3_elite":
+		fly_h = 10.0
+	if kind == "second_sun":
+		fly_h = 26.0
 	add_to_group("enemies")
 	_load_msheets()
 
@@ -180,6 +209,8 @@ func partner():
 
 # 적이 주는 피해 (약화되면 줄어듦: 기본 20% + 짙은 향기)
 func out_dmg(base: float) -> float:
+	if buff_t > 0.0:
+		base *= 1.3   # 화로 지기의 불기운
 	if weak > 0.0:
 		return base * maxf(0.3, 1.0 - 0.2 - 0.06 * main.player.lv("heavy_scent"))
 	return base
@@ -211,6 +242,7 @@ func _process(delta: float) -> void:
 	weak = max(weak - delta, 0.0)
 	confused = max(confused - delta, 0.0)
 	enrage_t = max(enrage_t - delta, 0.0)
+	buff_t = max(buff_t - delta, 0.0)
 	evap_cd = max(evap_cd - delta, 0.0)
 	# 천둥 계열: 대전이 풀리면 3초 뒤 다시 대전
 	if kind in THUNDER_KIN and charged <= 0.0:
@@ -258,7 +290,7 @@ func _process(delta: float) -> void:
 
 	var prev_pos := position
 	# 불씨 바닥 위에 있으면 적도 불이 붙음
-	if not is_big() and kind != "crow" and main.room_map.is_hazard(position) and burn <= 0.0:
+	if not is_big() and not kind in FLYERS and not kind in SUN_KIN and main.room_map.is_hazard(position) and burn <= 0.0:
 		burn = 1.0
 	# 넉백(밀려남)
 	position += knock_vel * delta
@@ -308,6 +340,20 @@ func _process(delta: float) -> void:
 				_boy_ai(player, slow, delta)
 			"sun_gen", "moon_gen":
 				_general_ai(player, slow, delta)
+			"s3_bul":
+				_half_l_ai(player, slow, delta)
+			"s3_mirror":
+				_mirror_ai(player)
+			"s3_boar":
+				_brute_ai(player, slow, delta)
+			"s3_hwaro":
+				_hwaro_ai(player, slow, delta)
+			"s3_heuk":
+				_heuk_ai(player, slow, delta)
+			"s3_elite":
+				_samjogo_ai(player, slow, delta)
+			"second_sun":
+				_sun_ai(player)
 	if rooted > 0.0 and ai_state != "split":
 		position = before_ai   # 묶여 있으면 제자리 (공격은 함)
 
@@ -320,9 +366,10 @@ func _process(delta: float) -> void:
 		if d.length() < min_d and d.length() > 0.01:
 			position += d.normalized() * (min_d - d.length()) * 0.5
 
+	var pre_clamp := position
 	position = main.clamp_to_arena(position, radius)
 	var before_wall := position
-	if kind != "crow" and not kind in STATIONARY:   # 바람까마귀는 날아서 벽을 넘음, 넝쿨손·북 고수는 제자리
+	if not kind in FLYERS and not kind in STATIONARY:   # 바람까마귀는 날아서 벽을 넘음, 넝쿨손·북 고수는 제자리
 		position = main.room_map.resolve(prev_pos, position, radius * 0.7)
 	elif kind in STATIONARY:
 		position = prev_pos
@@ -342,6 +389,15 @@ func _process(delta: float) -> void:
 		if hp <= 0.0:
 			return
 	wall_slam_cd = max(wall_slam_cd - delta, 0.0)
+	# 불멧돼지: 돌진하다 벽에 부딪히면 2초 기절
+	if kind == "s3_boar" and ai_state == "charge" and (before_wall.distance_to(position) > 0.5 or pre_clamp.distance_to(before_wall) > 0.5):
+		ai_state = "move"
+		ai_timer = 2.6
+		stun = 2.0
+		main.spawn_effect("text", position, {"lift": 16.0, "text": "쾅! 기절", "color": Color("ffe14d"), "big": true})
+		main.spawn_effect("burst", position, {"radius": 20.0, "color": Color("e8e0d0")})
+		main.shake(3.0)
+		Sfx.play("heavy")
 	z_index = int(position.x + position.y)
 	moved = position.distance_to(prev_pos) > 0.05
 	# 바라보는 방향: 돌진 중이면 돌진 방향, 아니면 주인공 쪽
@@ -354,7 +410,7 @@ func _process(delta: float) -> void:
 
 	# 몸통 박치기 피해 (대시 중인 주인공은 몸을 통과 → 안 맞음)
 	var to_me: Vector2 = position - player.position
-	var harmless: bool = held or ai_state == "split" or confused > 0.0 or player.unseen > 0.0 or kind in STATIONARY
+	var harmless: bool = held or ai_state == "split" or confused > 0.0 or player.unseen > 0.0 or kind in STATIONARY or kind == "s3_heuk" or (kind == "s3_elite" and fly_h > 14.0)
 	if to_me.length() < radius + Player.RADIUS and player.dash_time <= 0.0 and not harmless:
 		player.take_damage(out_dmg(contact_dmg))
 		attack_t = 0.3   # 박치기 그림
@@ -408,6 +464,13 @@ func _brute_ai(player, slow: float, delta: float) -> void:
 				charge_from = position
 		"charge":
 			position += charge_dir * 210.0 * slow * delta   # v0.6: 더 빠르고 날카로운 돌진
+			if kind == "s3_boar":
+				trail_t -= delta
+				if trail_t <= 0.0:
+					trail_t = 0.08
+					var z := EnemyZone.new()
+					z.setup(main, "fire", position, {"r": 11.0, "life": 2.5, "dmg": out_dmg(6.0)})
+					main.add_entity(z)
 			if ai_timer <= 0.0:
 				ai_state = "move"
 				ai_timer = 1.3
@@ -633,6 +696,204 @@ func _general_strike(player) -> void:
 			Sfx.play("shoot")
 
 
+# ===== v0.13 3장 몬스터 =====
+# 볕살 거울: 땅에 박힌 구리 거울. 0.8초 조준선(빨간 줄)을 보여 준 뒤 긴 광선
+func _mirror_ai(player) -> void:
+	var d: Vector2 = player.position - position
+	match ai_state:
+		"move":
+			if ai_timer <= 0.0 and d.length() < 230.0:
+				ai_state = "windup"
+				ai_timer = 0.8
+				anim_t = 0.0
+				charge_dir = d.normalized()
+		"windup":
+			if ai_timer > 0.25:
+				charge_dir = d.normalized()   # 마지막 0.25초는 방향 고정 (피할 틈)
+			if ai_timer <= 0.0:
+				var z := EnemyZone.new()
+				z.setup(main, "beam", position + charge_dir * 6.0, {"b": charge_dir * 230.0, "life": 0.25, "dmg": out_dmg(contact_dmg)})
+				main.add_entity(z)
+				attack_t = 0.4
+				Sfx.play("zap")
+				ai_state = "move"
+				ai_timer = randf_range(2.8, 3.4)
+
+
+# 화로 지기: 거리를 두고 다니며 4.5초마다 화로를 흔들어 주변 동료 공격력 +30% (5초). 화로가 깨지면 못 함
+func _hwaro_ai(player, slow: float, delta: float) -> void:
+	var d: Vector2 = player.position - position
+	var spd := speed * slow * (0.6 if brazier_hp <= 0 else 1.0)
+	if ai_state == "windup":
+		if ai_timer <= 0.0:
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if e.position.distance_to(position) < 100.0:
+					e.buff_t = 5.0
+			main.spawn_effect("ring", position, {"radius": 100.0, "color": Color("e8892e")})
+			if d.length() < 100.0 and main.room_map.theme == "s3":
+				player.heat = minf(player.heat + 15.0, 100.0)   # 화로 열기가 주인공도 데움
+			Sfx.play("fire")
+			ai_state = "move"
+			ai_timer = randf_range(4.0, 5.0)
+		return
+	if d.length() < 70.0:
+		position -= d.normalized() * spd * delta
+	elif d.length() > 110.0:
+		position += d.normalized() * spd * delta
+	if ai_timer <= 0.0 and brazier_hp > 0:
+		ai_state = "windup"
+		ai_timer = 0.7
+		anim_t = 0.0
+
+
+# 흑점 덩이: 천천히 다가와 1초 부풀고 폭발. 부풀 때 물을 맞으면 피식 꺼짐
+func _heuk_ai(player, slow: float, delta: float) -> void:
+	var d: Vector2 = player.position - position
+	match ai_state:
+		"move":
+			_chase(player.position, speed * slow, delta)
+			if d.length() < 38.0:
+				ai_state = "windup"
+				ai_timer = 1.0
+				anim_t = 0.0
+		"windup":
+			if ai_timer <= 0.0:
+				hp = 0.0
+				die()   # 펑 (die 에서 폭발)
+
+
+func _heuk_explode() -> void:
+	var r := 44.0
+	main.spawn_effect("burst", position, {"radius": r, "color": Color("ff7a2a")})
+	main.shake(4.0)
+	Sfx.play("boom")
+	var p = main.player
+	if p.position.distance_to(position) < r + Player.RADIUS and p.dash_time <= 0.0:
+		p.take_damage(out_dmg(contact_dmg))
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e != self and e.position.distance_to(position) < r + e.radius:
+			e.call_deferred("take_hit", 15.0, "", (e.position - position).normalized() * 120.0)
+
+
+# 삼족오 (엘리트): 주인공 주위를 날다가 깃털 불화살 부채꼴, 또는 하늘로 떴다 내리꽂기
+func _samjogo_ai(player, slow: float, delta: float) -> void:
+	var d: Vector2 = player.position - position
+	match ai_state:
+		"move":
+			fly_h = move_toward(fly_h, 10.0, 40.0 * delta)
+			var tangent := d.normalized().orthogonal()
+			var radial := d.normalized() * (d.length() - 90.0) * 0.03
+			position += (tangent + radial).normalized() * speed * slow * delta
+			if ai_timer <= 0.0:
+				anim_t = 0.0
+				if randf() < 0.5:
+					ai_state = "windup"   # 깃털 부채꼴
+					ai_timer = 0.6
+					charge_dir = d.normalized()
+				else:
+					ai_state = "rise"     # 떠오르기 → 내리꽂기
+					ai_timer = 0.7
+					dive_to = player.position
+		"windup":
+			charge_dir = d.normalized()
+			if ai_timer <= 0.0:
+				for i in 5:
+					var dir := charge_dir.rotated((i - 2) * 0.25)
+					var pr := Projectile.new()
+					pr.setup(main, position + dir * (radius + 2), dir * 110.0, out_dmg(10.0), "enemy", "")
+					pr.tex = msheets.get("feather")
+					main.add_entity(pr)
+				attack_t = 0.45
+				Sfx.play("shoot")
+				ai_state = "move"
+				ai_timer = randf_range(2.2, 3.0)
+		"rise":
+			fly_h = move_toward(fly_h, 44.0, 80.0 * delta)
+			if ai_timer > 0.3:
+				dive_to = player.position   # 마지막 0.3초는 내리꽂을 곳 고정
+			if ai_timer <= 0.0:
+				ai_state = "charge"
+				ai_timer = 0.3
+				charge_dir = (dive_to - position).normalized()
+		"charge":
+			var left := maxf(ai_timer, 0.05)
+			position = position.move_toward(dive_to, position.distance_to(dive_to) / left * delta)
+			fly_h = move_toward(fly_h, 0.0, 150.0 * delta)
+			if ai_timer <= 0.0:
+				var z := EnemyZone.new()
+				z.setup(main, "burst", position, {"r": 34.0, "life": 0.3, "dmg": out_dmg(contact_dmg)})
+				main.add_entity(z)
+				ai_state = "move"
+				ai_timer = randf_range(2.2, 3.0)
+
+
+# 두 번째 해 (보스): 움직이지 않음. 햇살 기둥 → 불똥이 부르기 → 햇살 기둥 → 흑점 열림 → 햇살 기둥 → 열기 폭발 … 반복
+#   흑점이 열려 있을 때만 크게 아픔 (3배). 닫혀 있으면 0.3배
+#   열기 폭발: 3초 예고 → 구름 그늘 밖에 있으면 큰 피해
+const SUN_ORDER := [0, 1, 0, 2, 0, 3]
+
+
+func _sun_ai(player) -> void:
+	match ai_state:
+		"move":
+			if ai_timer <= 0.0:
+				var pat: int = SUN_ORDER[sun_cycle % SUN_ORDER.size()]
+				sun_cycle += 1
+				boss_pattern = pat
+				anim_t = 0.0
+				match pat:
+					0:   # 햇살 기둥: 주인공 자리 + 주변 3곳에 예고 원 → 펑
+						var spots_at := [player.position]
+						for i in 3:
+							spots_at.append(main.room_map.random_free_spot(player.position, 20.0, 90.0))
+						for sp in spots_at:
+							var z := EnemyZone.new()
+							z.setup(main, "burst", sp, {"r": 26.0, "delay": 1.0, "life": 0.3, "dmg": out_dmg(18.0)})
+							main.add_entity(z)
+						ai_state = "windup"
+						ai_timer = 1.2
+					1:   # 불똥이 부르기
+						if get_tree().get_nodes_in_group("enemies").size() < 6:
+							for o in [Vector2(-30, 20), Vector2(30, 20)]:
+								var e: Enemy = main.spawn_enemy("s3_bul", position + o)
+								e.drop_h = 30.0
+						ai_state = "windup"
+						ai_timer = 0.8
+					2:   # 흑점 열림
+						ai_state = "spots"
+						ai_timer = 5.0
+						spots = 3
+						spot_hits = 0
+						main.hud.show_message("흑점이 열렸다! 지금 공격하세요", Color("ffd070"), 2.0)
+					3:   # 열기 폭발 예고
+						ai_state = "blast"
+						ai_timer = 3.0
+						main.hud.show_message("열기 폭발! 구름 그늘로 숨으세요", Color("ff6a3a"), 2.5)
+		"windup":
+			if ai_timer <= 0.0:
+				ai_state = "move"
+				ai_timer = 1.6
+		"spots":
+			if ai_timer <= 0.0 or spots <= 0:
+				spots = 0
+				ai_state = "move"
+				ai_timer = 1.4
+		"blast":
+			if ai_timer <= 0.0:
+				attack_t = 0.45
+				main.shake(8.0)
+				main.zoom_punch(0.1)
+				Sfx.play("boom")
+				main.spawn_effect("burst", player.position, {"radius": 60.0, "color": Color("ff8a3a")})
+				if not main.room_map.in_shade(player.position) and player.dash_time <= 0.0:
+					player.take_damage(out_dmg(26.0))
+					player.heat = minf(player.heat + 40.0, 100.0)
+				else:
+					main.spawn_effect("text", player.position, {"text": "그늘에서 버팀!", "color": Color("a8c8e8")})
+				ai_state = "move"
+				ai_timer = 1.6
+
+
 # 짝이 쓰러지면 분노 (더 빨라지고 쉬는 시간이 짧아짐)
 func enrage() -> void:
 	if enraged:
@@ -783,6 +1044,31 @@ func take_hit(dmg: float, element: String, knock: Vector2, show_text: bool = tru
 		reaction = result[1]
 	if element == "lightning" and kind in THUNDER_KIN:
 		dmg *= 0.5   # 천둥 계열은 번개가 덜 아픔
+	if element != "":
+		last_el = element
+	# 화로 지기: 물 한 번 또는 4번 맞으면 화로가 깨짐 → 느려지고 더는 동료를 못 도움
+	if kind == "s3_hwaro" and brazier_hp > 0:
+		brazier_hp = 0 if element == "water" else brazier_hp - 1
+		if brazier_hp <= 0:
+			main.spawn_effect("text", position, {"lift": 18.0, "text": "화로 깨짐", "color": Color("ffb070")})
+			main.spawn_effect("burst", position, {"radius": 16.0, "color": Color("e8892e")})
+	# 흑점 덩이: 부푸는 중에 물을 맞으면 피식 꺼짐 (폭발 없음)
+	if kind == "s3_heuk" and ai_state == "windup" and element == "water":
+		fizzled = true
+		main.spawn_effect("text", position, {"lift": 14.0, "text": "피식…", "color": Color("a8d0e8")})
+		hp = 0.0
+		die()
+		return
+	# 두 번째 해: 흑점이 열렸을 때만 크게 아픔. 3대마다 흑점 하나가 닫힘
+	if kind == "second_sun":
+		if ai_state == "spots" and spots > 0:
+			dmg *= 3.0
+			spot_hits += 1
+			if spot_hits % 3 == 0:
+				spots -= 1
+				main.spawn_effect("text", position, {"lift": 50.0, "text": "흑점!", "color": Color("ffd070"), "big": true})
+		else:
+			dmg *= 0.3
 	if blocked:
 		dmg *= 0.15
 		knock = Vector2.ZERO
@@ -907,7 +1193,7 @@ func _apply_element(el: String, dmg: float) -> Array:
 				reaction = "과부하"
 				charged = 0.0
 				main.overload_explosion(position, self)
-			elif kind != "sun_gen":   # 해문장은 화상이 안 걸림
+			elif not kind in SUN_KIN:   # 해 계열은 화상이 안 걸림
 				burn = 3.0
 		"lightning":
 			if mark_t > 0.0:
@@ -933,8 +1219,8 @@ func _apply_element(el: String, dmg: float) -> Array:
 			else:
 				charged = 3.0
 		"water":
-			if kind == "sun_gen" and evap_cd <= 0.0:
-				reaction = "증발"   # 해문장: 물을 맞으면 언제나 증발 (1.5초마다)
+			if kind in SUN_KIN and evap_cd <= 0.0:
+				reaction = "증발"   # 해 계열: 물을 맞으면 언제나 증발 (1.5초마다)
 				dmg += 15.0
 				evap_cd = 1.5
 			elif burn > 0.0:
@@ -1040,13 +1326,28 @@ func die() -> void:
 				e.call_deferred("take_hit", 15.0 * p.lv("shatter") * p.power, "ice", (e.position - position).normalized() * 80.0)
 	if p.lv("soul_reap") > 0:   # 넋 거두기
 		p.heal(2.0 * p.lv("soul_reap"))
+	# v0.13 3장: 불똥이는 죽은 자리에 불씨 (물로 잡으면 안 남음), 흑점 덩이는 폭발 (물에 꺼졌으면 안 터짐)
+	if kind == "s3_bul" and last_el != "water":
+		var z := EnemyZone.new()
+		z.setup(main, "fire", position, {"r": 14.0, "life": 3.0, "dmg": 6.0})
+		main.add_entity(z)
+	if kind == "s3_heuk" and not fizzled:
+		_heuk_explode()
 	# 쓰러지는 그림을 효과로 남김 (바람까마귀는 땅으로 떨어짐 → 발 줄 45)
-	var dt = msheets.get("%s/%s/death" % [kind, "NW" if face_back else "SW"])
+	var death_act := "death"
+	if kind == "s3_heuk":
+		death_act = "fizzle" if fizzled else "burst"
+	var dt = msheets.get("%s/%s/%s" % [kind, "NW" if face_back else "SW", death_act])
 	if dt == null:
-		dt = msheets.get("%s/SW/death" % kind)
+		dt = msheets.get("%s/SW/%s" % [kind, death_act])
 	if dt != null:
 		var cf: Array = CELLS.get(kind, [48, 44.0])
-		main.spawn_effect("mdeath", position, {"tex": dt, "flip": face_flip, "life": 0.45, "cell": cf[0], "feet": 45.0 if kind == "crow" else cf[1]})
+		var dfeet: float = cf[1]
+		if kind == "crow":
+			dfeet = 45.0
+		elif kind == "s3_elite":
+			dfeet = 60.0
+		main.spawn_effect("mdeath", position, {"tex": dt, "flip": face_flip, "life": 0.45, "cell": cf[0], "feet": dfeet})
 	main.on_enemy_killed(self)
 	queue_free()
 
@@ -1075,17 +1376,45 @@ func _action() -> String:
 		if ai_state == "attack":
 			return "attack" if boss_pattern == 0 else ("fire" if kind == "sun_gen" else "throw")
 		return "walk"
+	if kind == "second_sun":
+		if flash > 0.0 and ai_state != "spots":
+			return "hit"
+		if ai_state == "spots":
+			return "sunspots"
+		if ai_state == "blast" or attack_t > 0.0:
+			return "blast"
+		if ai_state == "windup":
+			return "windup"
+		return "idle"
+	if kind == "s3_elite":
+		if flash > 0.0 and ai_state == "move":
+			return "hit"
+		match ai_state:
+			"rise": return "rise"
+			"charge": return "dive"
+			"windup": return "fan"
+		return "fan" if attack_t > 0.0 else "fly"
+	if kind == "s3_boar" and stun > 0.0:
+		return "stunned"
+	if kind == "s3_heuk" and ai_state == "windup":
+		return "swell"
+	if kind == "s3_hwaro":
+		if ai_state == "windup":
+			return "cast"
+		if flash > 0.0:
+			return "hit"
+		return "broken" if brazier_hp <= 0 else "walk"
 	if kind == "s2_guard" and (stun > 0.0 or frozen > 0.0):
 		return "shield"   # 방패를 내린 모습 (지금 때리면 다 들어감)
 	if flash > 0.0 or stagger > 0.0:
 		return "hit"
-	if kind in ["s2_horse", "s2_elite"] and ai_state == "charge":
+	if kind in ["s2_horse", "s2_elite", "s3_boar"] and ai_state == "charge":
 		return "charge"
 	if kind == "s2_boy":
 		return "cast" if ai_state == "windup" or attack_t > 0.0 else "run"
 	if kind == "s2_guard" and ai_state == "attack":
 		return "attack"
-	if kind == "s2_jol" and ai_state == "charge":
+	if kind in ["s2_jol", "s3_bul"] and ai_state == "charge":
 		return "attack"
 	if kind == "brute" and ai_state == "charge":
 		return "roll"
@@ -1129,9 +1458,27 @@ func _draw_sheet(shake: Vector2, f: float, tint: Color, lift: float) -> void:
 		fr = mini(int((0.45 - attack_t) / 0.45 * frames), frames - 1)
 	elif act == "cast":
 		fr = int(anim_t * 6.0) % frames
+	elif act in ["sunspots", "swell", "rise", "blast", "windup"] and kind in ["second_sun", "s3_heuk", "s3_elite"]:
+		fr = mini(int(anim_t * 6.0), frames - 1)   # 마지막 칸에서 멈춤
 	var c := Color(tint.r * (1.0 + f), tint.g * (1.0 + f), tint.b * (1.0 + f), tint.a)
 	var ox: float = X_OFFSET.get(kind, 0.0)
-	draw_texture_rect_region(tex, Rect2(Vector2(-cell / 2.0 + ox, -feet - drop_h - lift) + shake, Vector2(cell, cell)), Rect2(fr * cell, 0, cell, cell), c)
+	var org := Vector2(-cell / 2.0 + ox, -feet - drop_h - lift) + shake
+	draw_texture_rect_region(tex, Rect2(org, Vector2(cell, cell)), Rect2(fr * cell, 0, cell, cell), c)
+	# 두 번째 해 흑점 3개: 그림에는 2개만 그려져 있어서 세 번째(이마 쪽)는 코드로 그림
+	#   열린 흑점 수(spots)만큼 보여 주고, 닫힌 것은 해 껍질 색으로 덮음 (세 번째 → 아래 → 위 순서로 닫힘)
+	if kind == "second_sun" and act == "sunspots" and fr == frames - 1:
+		var blink := 0.6 + 0.4 * sin(anim_t * 10.0)
+		if spots >= 3:
+			draw_circle(org + Vector2(46, 40), 6.5, Color("6e1f1a"))
+			draw_circle(org + Vector2(46, 40), 5.5, Color("0d0a10"))
+			draw_arc(org + Vector2(46, 40), 8.0, 0, TAU, 16, Color(1.0, 0.8, 0.4, 0.5 * blink), 1.0)
+		if spots < 2:
+			draw_circle(org + Vector2(82, 83), 6.0, Color("a8321c"))
+		if spots < 1:
+			draw_circle(org + Vector2(82, 48), 7.0, Color("a8321c"))
+		for sp in [[1, Vector2(82, 48), 6.0], [2, Vector2(82, 83), 5.0]]:
+			if spots >= sp[0] + 0:
+				draw_arc(org + sp[1], sp[2] + 2.0, 0, TAU, 16, Color(1.0, 0.8, 0.4, 0.5 * blink), 1.0)
 
 
 func _draw() -> void:
@@ -1147,7 +1494,7 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([side, charge_dir * length + side, charge_dir * length - side, -side]), Color(1, 0.2, 0.2, 0.25 * a))
 	if kind == "vinehand" and ai_state == "windup":
 		draw_arc(Vector2.ZERO, 46.0, 0, TAU, 32, Color(1, 0.3, 0.2, 0.5), 1.5)
-	if ai_state == "windup" and kind in ["s2_horse", "s2_elite"]:
+	if ai_state == "windup" and kind in ["s2_horse", "s2_elite", "s3_boar"]:
 		var a2 := clampf(1.0 - ai_timer / 0.6, 0.2, 1.0)
 		var side2 := charge_dir.orthogonal() * radius * 0.8
 		draw_colored_polygon(PackedVector2Array([side2, charge_dir * 120.0 + side2, charge_dir * 120.0 - side2, -side2]), Color(1, 0.2, 0.2, 0.25 * a2))
@@ -1170,6 +1517,17 @@ func _draw() -> void:
 			draw_colored_polygon(PackedVector2Array([s4, charge_dir * 86.0 + s4, charge_dir * 86.0 - s4, -s4]), Color(1, 0.2, 0.2, 0.25 * a3))
 		else:
 			draw_line(Vector2.ZERO, charge_dir * 200.0, Color(1, 0.3, 0.3, 0.45 * a3), 1.5)
+	if kind == "s3_mirror" and ai_state == "windup":
+		draw_line(charge_dir * 6.0, charge_dir * 230.0, Color(1, 0.3, 0.2, 0.25 + 0.4 * (1.0 - ai_timer / 0.8)), 1.5)
+	if kind == "s3_heuk" and ai_state == "windup":
+		draw_arc(Vector2.ZERO, 44.0, 0, TAU, 32, Color(1, 0.3, 0.2, 0.3 + 0.4 * (1.0 - ai_timer)), 1.5)
+	if kind == "s3_elite" and ai_state in ["rise", "charge"]:
+		draw_circle(dive_to - position, 34.0, Color(1, 0.2, 0.2, 0.22))
+	if kind == "s3_elite" and ai_state == "windup":
+		for i in 5:
+			draw_line(Vector2.ZERO, charge_dir.rotated((i - 2) * 0.25) * 70.0, Color(1, 0.3, 0.2, 0.3), 1.0)
+	if buff_t > 0.0:
+		draw_arc(Vector2.ZERO, radius + 3.0, 0, TAU, 16, Color(1.0, 0.55, 0.2, 0.55), 1.0)
 	# 해·달 짝이 가까이 있으면 금빛 줄 (일월 방패: 서로 피해 절반)
 	var pt = partner()
 	if pt != null and kind == "sun_gen" and pt.position.distance_to(position) < 85.0:
@@ -1193,7 +1551,7 @@ func _draw() -> void:
 	var f := flash * 8.0
 	if (ai_state == "windup" or ai_state == "aim") and int(ai_timer * 15) % 2 == 0:
 		f = 0.6
-	var lift := fly_h + (sin(anim_t * 6.0) * 2.0 if kind == "crow" else 0.0)
+	var lift := fly_h + (sin(anim_t * 6.0) * 2.0 if kind in ["crow", "s3_elite", "second_sun"] else 0.0)
 	if airborne > 0.0:
 		lift += 14.0 * sin(clampf(airborne / 0.6, 0.0, 1.0) * PI)
 	_draw_sheet(shake, f, tint, lift)
