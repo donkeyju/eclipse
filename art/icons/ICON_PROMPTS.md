@@ -7,8 +7,8 @@
 
 | 무엇 | 크기 | 누가 그림 | 개수 (지금 / 원소 8개일 때) |
 |---|---|---|---|
-| 원소 문양 | 16x16 | AI | 3 / 8 |
-| 원소 없는 신 문양 (삼승할망, 꽃감관, 마고할미) | 16x16 | AI | 3 / 3 |
+| 원소 문양 | 24x24 | AI | 3 / 8 |
+| 원소 없는 신 문양 (삼승할망, 꽃감관, 마고할미) | 24x24 | AI | 3 / 3 |
 | 축복(스킬) 그림 | 24x24 (32x32 틀 안) | AI | 21 / 약 56 |
 | 슬롯 틀 (평타 원 · Q 마름모 · E 화살촉 · 대시 날개 · 항상 네모) | 32x32 | 코드 | 5 |
 | 갈래 표시 (틀 아래 눈금 1~3개) | — | 코드 | 0 (그림 없음) |
@@ -39,9 +39,9 @@
 
 ## 4. 요청 목록
 
-### 4-1. 원소 문양 시트 (16x16, 가로 3칸)
+### 4-1. 원소 문양 시트 (24x24, 가로 3칸) — 완료
 ```
-Make a row of 3 element emblems, 16x16 each:
+Make a row of 3 element emblems, each drawn on an exact 24x24 pixel grid:
 1) Fire of the second sun: a small sun disc with 4 short flame rays.
 2) Lightning of the Sky King: a jagged bolt over a tiny cloud.
 3) Water of the Mother's spring: a single drop with one ripple ring.
@@ -49,16 +49,16 @@ Make a row of 3 element emblems, 16x16 each:
 ```
 (2차) 바람 = 소용돌이 바람 세 줄 / 얼음 = 육각 서리 결정 + 초승달 / (3차) 어둠 = 저승 사슬 고리 / 대지 = 씨앗에서 나온 덩굴 / 꽃 = 다섯 잎 서천꽃
 
-### 4-2. 원소 없는 신 문양 (16x16, 가로 3칸)
+### 4-2. 원소 없는 신 문양 (24x24, 가로 3칸) — 완료
 ```
-Make a row of 3 emblems, 16x16 each:
+Make a row of 3 emblems, each drawn on an exact 24x24 pixel grid:
 1) Samseung Halmang, goddess of birth: a red thread spool with a small flower.
 2) Flower keeper of the western flower garden: a single magic flower bud.
 3) Mago Halmi, primordial giantess: a stacked stone cairn.
 [ICON] [STYLE]
 ```
 
-### 4-3. 불 축복 그림 (32x32, 가로 8칸) — 불 계열 색만
+### 4-3. 불 축복 그림 (32x32, 가로 8칸) — 완료
 ```
 Make a row of 8 skill symbols, 32x32 cells, fire element (orange/red/ember tones only):
 1) Burning slash: a sword blade wrapped in flames.
@@ -72,7 +72,7 @@ Make a row of 8 skill symbols, 32x32 cells, fire element (orange/red/ember tones
 [ICON] [STYLE]
 ```
 
-### 4-4. 번개 축복 그림 (32x32, 가로 6칸)
+### 4-4. 번개 축복 그림 (32x32, 가로 6칸) — 완료
 ```
 Make a row of 6 skill symbols, 32x32 cells, lightning element (pale yellow and grey tones):
 1) Chain slash: a blade with a bolt jumping to two dots.
@@ -84,7 +84,7 @@ Make a row of 6 skill symbols, 32x32 cells, lightning element (pale yellow and g
 [ICON] [STYLE]
 ```
 
-### 4-5. 물 축복 그림 (32x32, 가로 7칸)
+### 4-5. 물 축복 그림 (32x32, 가로 7칸) — 완료
 ```
 Make a row of 7 skill symbols, 32x32 cells, water element (blue tones from the added water colors):
 1) Wave slash: a blade riding a breaking wave.
@@ -97,7 +97,7 @@ Make a row of 7 skill symbols, 32x32 cells, water element (blue tones from the a
 [ICON] [STYLE]
 ```
 
-### 4-6. 궁극기 아이콘 (40x40, 가로 3칸) — 두 원소 색을 섞음, 틀은 코드
+### 4-6. 궁극기 아이콘 (40x40, 가로 3칸) — 두 원소 색을 섞음, 틀은 코드 — 완료
 ```
 Make a row of 3 ultimate skill symbols, 40x40 cells, more detailed and dramatic than normal icons,
 each mixing two element colors:
@@ -113,3 +113,11 @@ Symbol fits inside the central 32x32.
 1. 팔레트 색으로 다시 맞춤(quantize) → 칸 크기 검사 → 외곽선 1px 확인
 2. 코드가 틀·원소 색·갈래 눈금·원소 문양을 겹쳐서 최종 아이콘을 만듦
 3. 저장 위치(안): art/icons/elements/, art/icons/boons/<원소>/, art/icons/ult/
+
+## 6. 진행 상황
+- 2026-12-06 원소 문양 불·번개·물 완료 (24x24): art/icons/elements/ — 사용자 확인 대기. 16px는 너무 작아 24px로 바꿈 (스킬 아이콘 구석엔 원소 색 점만).
+- 2026-12-06 원소 없는 신 문양 완료: art/icons/gods/ (실타래 옆 꽃 흔적 지움, 잎맥 청록→어두운 색으로 손봄)
+- 2026-12-06 불 축복 그림 8개 완료: art/icons/boons/fire/ (파일 이름 = 게임 속 축복 id). 팔레트 색에 1씩 어긋난 것만 맞춤
+- 2026-12-06 번개 축복 그림 6개 완료: art/icons/boons/lightning/
+- 2026-12-06 물 축복 그림 7개 완료: art/icons/boons/water/ (water_veil = 물 장막)
+- 2026-12-06 궁극기 3개 완료: art/icons/ult/ (fire_lightning=천벌의 화살, fire_water=일월식, lightning_water=뇌우). 지금 게임의 아이콘 전부 완료
