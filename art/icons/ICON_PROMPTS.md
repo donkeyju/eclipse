@@ -8,7 +8,7 @@
 | 무엇 | 크기 | 누가 그림 | 개수 (지금 / 원소 8개일 때) |
 |---|---|---|---|
 | 원소 문양 | 24x24 | AI | 3 / 8 |
-| 원소 없는 신 문양 (삼승할망, 꽃감관, 마고할미) | 16x16 | AI | 3 / 3 |
+| 원소 없는 신 문양 (삼승할망, 꽃감관, 마고할미) | 24x24 | AI | 3 / 3 |
 | 축복(스킬) 그림 | 24x24 (32x32 틀 안) | AI | 21 / 약 56 |
 | 슬롯 틀 (평타 원 · Q 마름모 · E 화살촉 · 대시 날개 · 항상 네모) | 32x32 | 코드 | 5 |
 | 갈래 표시 (틀 아래 눈금 1~3개) | — | 코드 | 0 (그림 없음) |
@@ -39,7 +39,7 @@
 
 ## 4. 요청 목록
 
-### 4-1. 원소 문양 시트 (16x16, 가로 3칸)
+### 4-1. 원소 문양 시트 (24x24, 가로 3칸) — 완료
 ```
 Make a row of 3 element emblems, each drawn on an exact 24x24 pixel grid:
 1) Fire of the second sun: a small sun disc with 4 short flame rays.
@@ -49,9 +49,9 @@ Make a row of 3 element emblems, each drawn on an exact 24x24 pixel grid:
 ```
 (2차) 바람 = 소용돌이 바람 세 줄 / 얼음 = 육각 서리 결정 + 초승달 / (3차) 어둠 = 저승 사슬 고리 / 대지 = 씨앗에서 나온 덩굴 / 꽃 = 다섯 잎 서천꽃
 
-### 4-2. 원소 없는 신 문양 (16x16, 가로 3칸)
+### 4-2. 원소 없는 신 문양 (24x24, 가로 3칸)
 ```
-Make a row of 3 emblems, 16x16 each:
+Make a row of 3 emblems, each drawn on an exact 24x24 pixel grid:
 1) Samseung Halmang, goddess of birth: a red thread spool with a small flower.
 2) Flower keeper of the western flower garden: a single magic flower bud.
 3) Mago Halmi, primordial giantess: a stacked stone cairn.
