@@ -7,7 +7,13 @@
 ## 매번 첨부할 파일 (GitHub에서 내려받기)
 
 1. 팔레트: [eclipse38_palette.png](https://github.com/donkeyju/eclipse/blob/claude/project-thread-nk4g6n/art/palette/eclipse38_palette.png) — 이 38색만 쓰게 해요
-2. 그림체·크기 비교용: [굴러박 걷기](https://github.com/donkeyju/eclipse/blob/main/art/sprites/monsters/s1_gulleobak/SW_walk.png) — 1·2스테이지와 같은 그림체로 맞추려고
+2. 픽셀 크기·외곽선 비교용: [굴러박 걷기](https://github.com/donkeyju/eclipse/blob/main/art/sprites/monsters/s1_gulleobak/SW_walk.png) — **외곽선 두께와 픽셀 크기만** 맞추려고 (귀여운 비율은 따라 하지 말라고 요청문에 적었어요)
+
+## 3스테이지 분위기 — 귀엽지 않게, 무겁게 (사용자 요청)
+
+- 1·2스테이지는 동글동글 귀여운 비율이었지만, **3스테이지부터는 중압감**이 있어야 해요.
+- 그래서 모든 요청문에: **귀엽지 않게, 큰 머리·큰 눈 금지, 실제에 가까운 비율(머리는 키의 1/4쯤), 각진 실루엣, 짙은 그림자, 위협적인 표정**을 넣었어요.
+- 몸집도 조금 키웠어요 (졸개 20→24, 나머지 30~34 → 36~40픽셀).
 
 ## 3스테이지 색 규칙 (요청문에 이미 들어 있어요)
 
@@ -25,7 +31,7 @@
 ## ① 디자인 요청 공통 꼬리 — 아래 요청문 끝의 `[SPEC]` 자리에 이 문장을 붙여 넣어요
 
 ```
-[SPEC] Strict pixel art for a dark isometric action game. ONE frame, [SIZE]x[SIZE] art pixels, upscaled exactly 8x (every art pixel is a perfect 8x8 block). Facing south-west (lower-left), 3/4 view. Solid #FF00FF background, no text, no effects or glow. Use ONLY the attached 38-color palette; never the two violets #4a3a5e and #6e5a86. Fire creatures stay DARK: charcoal and burnt-brown bodies with thin ember-red/orange cracks and edges; bright orange/yellow only for tiny eye or ember dots, never large bright areas. 1-pixel darkest outline (#0d0a10), 2-3 hard shading steps, dark night mood, same art style as the attached gourd monster.
+[SPEC] Strict pixel art for a dark isometric action game. ONE frame, [SIZE]x[SIZE] art pixels, upscaled exactly 8x (every art pixel is a perfect 8x8 block). Facing south-west (lower-left), 3/4 view. Solid #FF00FF background, no text, no effects or glow. Use ONLY the attached 38-color palette; never the two violets #4a3a5e and #6e5a86. Fire creatures stay DARK: charcoal and burnt-brown bodies with thin ember-red/orange cracks and edges; bright orange/yellow only for tiny eye or ember dots, never large bright areas. 1-pixel darkest outline (#0d0a10), 2-3 hard shading steps, dark night mood. GRIM AND OPPRESSIVE: NOT cute, NOT chibi, NOT a mascot. Realistic proportions (head about 1/4 of the body height), no big round eyes, no smiles, no blush; sharp angular silhouette, gaunt or heavy forms, deep shadows, threatening pose and expression. Match ONLY the outline thickness and pixel size of the attached gourd monster, NOT its cute proportions.
 ```
 
 ## ② 전체 시트 요청 공통 꼬리 — 아래 요청문 끝의 `[SHEET]` 자리에 이 문장을 붙여 넣어요
@@ -40,18 +46,18 @@
 
 **① 디자인**
 ```
-Design a small hopping fire spirit: a round lump of charcoal with glowing ember-red cracks, a little flame-shaped tuft on top (dark red, not bright), two tiny orange eye dots, stubby feet. Body about 20 pixels tall. SIZE=48. [SPEC]
+Design a small scuttling ember husk: the charred, hunched corpse-like body of a fire imp, black cracked skin with ember-red veins, hollow eye sockets with tiny orange glows, thin clawed limbs, wisps of dark-red flame on its back. Feral and creepy. Body about 24 pixels tall. SIZE=48. [SPEC]
 ```
 **② 전체 시트**
 ```
-불똥이 전체 시트. Rows: design 1 / walk 4 (bouncy hops) / windup 2 (squashes down, cracks glow a bit) / attack 3 (leaps forward and bumps) / hit 1 / death 4 (cracks apart into a small pile of embers). [SHEET]
+불똥이 전체 시트. Rows: design 1 / walk 4 (fast low scuttling) / windup 2 (crouches, claws raised, veins glow) / attack 3 (pounces with claws) / hit 1 / death 4 (cracks apart into a small pile of embers). [SHEET]
 ```
 
 ## 2. 볕살 거울 — 사수 (48, 제자리)
 
 **① 디자인**
 ```
-Design a cursed bronze sun mirror stuck in the sand: a round dull copper mirror disk on a short carved stone post, a sun-ray pattern around the rim, the mirror face dark and tarnished with one small orange glint. It is an object-monster with no legs. Body about 34 pixels tall. SIZE=48. [SPEC]
+Design a cursed bronze sun mirror rising from the sand: a round tarnished copper mirror held up by a charred, skeletal arm that grows out of the ground, jagged sun-ray spikes around the rim, a single burning eye faintly visible inside the dark mirror face. Eerie and ominous; it has no legs. Body about 38 pixels tall. SIZE=48. [SPEC]
 ```
 **② 전체 시트**
 ```
@@ -62,7 +68,7 @@ Design a cursed bronze sun mirror stuck in the sand: a round dull copper mirror 
 
 **① 디자인**
 ```
-Design a fire boar: a stocky wild boar with sooty black-brown hide, a ridge of ember-red bristles along its back, cracked tusks, small orange eye dots, smoke-dark hooves. Body about 34 pixels long. SIZE=48. [SPEC]
+Design a fire war boar: a huge scarred wild boar with sooty black hide, burnt patches showing charred ribs, a ridge of smoldering ember-red bristles, long cracked tusks, small furious orange eyes, heavy smoking hooves. Brutal and heavy, realistic boar proportions. Body about 40 pixels long. SIZE=48. [SPEC]
 ```
 **② 전체 시트**
 ```
@@ -73,18 +79,18 @@ Design a fire boar: a stocky wild boar with sooty black-brown hide, a ridge of e
 
 **① 디자인**
 ```
-Design a hunched old brazier-keeper spirit: ragged soot-grey robe, bald head with a long white beard turned grey by ash, carrying a small iron brazier (hwaro) with a few dark-red coals in both hands. Body about 30 pixels tall. SIZE=48. [SPEC]
+Design a tall gaunt brazier-keeper: a stooped figure in a long ragged soot-black hooded robe, the face hidden in shadow except two ember eyes, long bony grey arms carrying an iron brazier (hwaro) of dark-red coals hanging on chains. Silent and menacing, like a funeral priest. Body about 40 pixels tall. SIZE=48. [SPEC]
 ```
 **② 전체 시트**
 ```
-화로 지기 전체 시트. Rows: design 1 / walk 4 (shuffling, keeping the brazier close) / cast 3 (lifts the brazier high, coals glow brighter) / broken 2 (holding a cracked empty brazier, panicking) / hit 1 / death 4 (drops the brazier and crumbles into ash). [SHEET]
+화로 지기 전체 시트. Rows: design 1 / walk 4 (shuffling, keeping the brazier close) / cast 3 (raises the brazier high on its chains, coals glow brighter) / broken 2 (holding a cracked empty brazier, hunched and weakened) / hit 1 / death 4 (drops the brazier and crumbles into ash). [SHEET]
 ```
 
 ## 5. 흑점 덩이 — 자폭 (48)
 
 **① 디자인**
 ```
-Design a crawling sunspot blob: a lump of black molten sun-matter with a dark crust, glowing ember-orange cracks, one big dark eye, slow and heavy. Body about 24 pixels tall. SIZE=48. [SPEC]
+Design a crawling sunspot mass: a heavy lump of black tar-like burning flesh with a cracked crust, glowing ember-orange fissures, several small mismatched eyes, a wide jagged mouth full of ember teeth. Disgusting and dangerous. Body about 28 pixels tall. SIZE=48. [SPEC]
 ```
 **② 전체 시트**
 ```
@@ -95,7 +101,7 @@ Design a crawling sunspot blob: a lump of black molten sun-matter with a dark cr
 
 **① 디자인** (일반 몬스터보다 확실히 크게)
 ```
-Design an elite samjogo, the legendary three-legged crow of the sun: big black crow with soot-black feathers edged in ember red, three clawed legs, a dull bronze sun disk behind its head, small orange eyes. Flying, wings half open. Big and menacing. Body about 50 pixels wide. SIZE=64. [SPEC]
+Design an elite samjogo, the legendary three-legged crow of the sun, as a terrifying predator: huge gaunt black crow with ragged soot-black feathers edged in ember red, a long sharp hooked beak, three long taloned legs, a cracked bronze sun halo behind its head, small burning eyes. Flying, wings half open, aggressive pose. Body about 54 pixels wide. SIZE=64. [SPEC]
 ```
 **② 전체 시트**
 ```
@@ -108,7 +114,7 @@ Design an elite samjogo, the legendary three-legged crow of the sun: big black c
 
 **① 디자인**
 ```
-Design the Second Sun, a huge angry sun spirit that floats in the sky: a round cracked molten disk with a dark crust, a crown of short jagged flame rays around it (dark red to orange), a stern, scowling face carved into the disk, deep-set orange eyes. Dark and ominous, not cheerful; the disk is mostly dark red-brown with orange cracks. Body about 110 pixels wide. SIZE=128. [SPEC]
+Design the Second Sun, a huge ancient sun-god that floats in the sky and fills the player with dread: a round disk of scorched, cracked stone-like crust over molten fire, a crown of long jagged flame rays (dark red to orange), a terrifying face carved into the disk with hollow deep-set burning eyes and a wide open mouth showing fire inside. Oppressive and godlike, never cheerful or cartoonish; the disk is mostly dark red-brown with orange cracks. Body about 110 pixels wide. SIZE=128. [SPEC]
 ```
 **② 전체 시트** (뒷모습이 필요 없어서 **남서쪽만** 그려요)
 ```
