@@ -8,20 +8,20 @@
 HD 그림체 대신 **엄격한 픽셀아트**로 가기로 했어요. 아래 규칙은 주인공·NPC·적·맵·아이콘 **모든 요청에 공통**이에요.
 비교 시안: 프로젝트 파일 `game/art/style-compare/` (A_strict_pixel.png 가 기준 그림)
 
-1. **공용 팔레트 30색만 사용** — `art/palette/eclipse30_swatch.png` (색 견본), `art/palette/eclipse30.hex` (색 코드).
+1. **공용 팔레트 36색만 사용** (2026-12-06 사용자 결정: 30색 + 원소 색 6개를 본 팔레트로) — `art/palette/eclipse36_palette.png` (색 견본), `art/palette/eclipse36.hex` (색 코드). 예전 30색 파일(`eclipse30*`)은 기록용.
    요청할 때 견본 그림을 **같이 첨부**하고 "이 색만 써 줘"라고 붙이면 가장 잘 지켜져요. 장(챕터)마다 팔레트를 따로 만들지 않아요.
 2. **불·초가지붕·짚처럼 원래 밝은 것도 어둡게** — 가장 밝은 노랑(#f2c46a)은 불꽃 한가운데 아주 작은 점에만. 지붕·짚은 바랜 갈색(#86603a, #b0844a)까지만.
 3. **주인공 색 보호** — 달 보라 2색(#4a3a5e, #6e5a86)은 대별왕 전용. 다른 그림에는 쓰지 않아요. 주인공 그림에 조명·불빛 색을 입히지 않아요 (원래 옷 색 그대로).
 4. **모든 그림 같은 외곽선** — 1픽셀, 가장 어두운 색(#0d0a10). 바닥 타일만 외곽선 없음.
 5. **부드러운 그라데이션 금지** — 명암은 2~3단계 계단처럼 끊어서. 안티에일리어싱·흐림·노이즈 없음.
 6. **같은 픽셀 크기** — 모든 그림은 게임 1픽셀 = 그림 1픽셀 기준(8배 확대 격자로 받기). 큰 그림을 줄여서 쓰지 않아요.
-7. 받은 그림은 넣기 전에 정리 스크립트로 한 번 더 30색에 맞춰요 (참고: `art/palette/pixelize_mockup.py`). 그래도 원본이 규칙을 지킬수록 결과가 깨끗해요.
-8. **아이콘·이펙트만** 36색 팔레트를 써요 (확정 2026-12-06): 공용 30색 + 원소 색 6개 — 물 진함 #2f6fb0, 물 밝음 #5aa0d8, 얼음 #a8d0e8, 번개 #f2e060, 바람 #6fb8a0, 꽃 #d87aa0. 파일 `art/icons/eclipse36_icons_palette.png`(요청 때 첨부), `art/icons/eclipse36_icons.hex`. 캐릭터·맵은 계속 30색만. 아이콘 요청서: `art/icons/ICON_PROMPTS.md`
+7. 받은 그림은 넣기 전에 정리 스크립트로 한 번 더 36색에 맞춰요 (참고: `art/palette/pixelize_mockup.py`). 그래도 원본이 규칙을 지킬수록 결과가 깨끗해요.
+8. 36색 = 30색 + 원소 색 6개 — 물 진함 #2f6fb0, 물 밝음 #5aa0d8, 얼음 #a8d0e8, 번개 #f2e060, 바람 #6fb8a0, 꽃 #d87aa0. 캐릭터·맵·몬스터·아이콘 모두 같은 36색. 아이콘 요청서: `art/icons/ICON_PROMPTS.md`
 
 모든 영어 요청 끝에 붙이는 문장:
 ```
 [STYLE]
-- Strict pixel art. Use ONLY the colors in the attached 30-color palette image; no other colors.
+- Strict pixel art. Use ONLY the colors in the attached 36-color palette image; no other colors.
 - Dark night mood. Fire, thatch and straw stay muted: the brightest yellow appears only as tiny flame cores.
 - Shading in 2-3 hard steps, never smooth gradients. No anti-aliasing, blur, glow halos or noise.
 - 1-pixel outline in the darkest palette color (#0d0a10) on characters, props and walls (none on floor tiles).
@@ -153,7 +153,7 @@ Using the attached character exactly: [DIRECTION], [ACTION], frame [N] of [TOTAL
 - Floor tile = flat diamond 48 px wide x 24 px tall (art pixels). Edges must tile seamlessly.
 - Wall block = 48 px wide x 64 px tall (24 px diamond top + 40 px front faces).
 - Props sit on one or two 48x24 footprints, max 96 px tall, base touching the bottom of their box.
-- Light from the top-left. Use only the shared 30-color palette (same for every chapter). 1-pixel dark outline on props and walls, none on floor tiles.
+- Light from the top-left. Use only the shared 36-color palette (same for every chapter). 1-pixel dark outline on props and walls, none on floor tiles.
 - Floor colors darker and less saturated than characters, so a 48 px tall hero stands out.
 - Solid #FF00FF background. Each piece separated by at least 8 empty art pixels, laid out in a neat grid, no text or labels.
 - MOOD: dark, moody dusk-to-night palette for every chapter. Low brightness, muted desaturated colors,
