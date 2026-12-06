@@ -425,7 +425,7 @@ func _melee_attack() -> void:
 	var hug_best = null
 	for e in get_tree().get_nodes_in_group("enemies"):
 		var d: Vector2 = e.position - position
-		if d.length() < RADIUS + e.radius + 10.0:
+		if d.length() < RADIUS + e.radius + 10.0 or body_overlap(e):
 			if hug_best == null or d.length() < (hug_best.position - position).length():
 				hug_best = e
 	if hug_best != null:
@@ -448,6 +448,14 @@ func _melee_attack() -> void:
 	attack_step = (attack_step + 1) % 3
 
 
+# v0.9.1: 화면에서 적 그림이 주인공 몸통 위에 겹쳐 보이는가?
+# 공격 범위는 발밑 한 점에서 재는데, 주인공 그림은 위로 길어서
+# 바로 뒤(화면 위쪽)에 선 적은 몸통에 겹쳐 보여도 바닥 거리로는 멀었음 → 이런 적도 맞게 함
+func body_overlap(e) -> bool:
+	var sc: Vector2 = main.to_screen(e.position - position)   # 화면에서 본 적의 발 위치 (주인공 발 기준)
+	return absf(sc.x) < 12.0 + e.radius * 0.5 and sc.y > -30.0 and sc.y < 10.0
+
+
 # 칼이 닿는 순간 (휘두르기 시작하고 조금 뒤)
 func _melee_hit(step: int, aim: Vector2) -> void:
 	var attack_step := step
@@ -467,7 +475,7 @@ func _melee_hit(step: int, aim: Vector2) -> void:
 	for e in get_tree().get_nodes_in_group("enemies"):
 		var d: Vector2 = e.position - position
 		# 몸에 딱 붙은 적은 방향과 상관없이 맞음 (붙어 있으면 방향 계산이 엉뚱해지던 문제)
-		var hugging: bool = d.length() < RADIUS + e.radius + 10.0
+		var hugging: bool = d.length() < RADIUS + e.radius + 10.0 or body_overlap(e)
 		if hugging or (d.length() < reach + e.radius and absf(aim.angle_to(d)) < deg_to_rad(weapon["arc"])):
 			var extra := 1.0
 			if e.wet > 0.0 and lv("spring_slash") > 0:

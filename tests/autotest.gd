@@ -216,7 +216,7 @@ func _process(delta: float) -> void:
 		hug_done = true
 		var ok := 0
 		var trials := 0
-		for ang in [180.0, 90.0, -90.0, 135.0, 0.0, 45.0, -135.0, -45.0, 180.0, 90.0]:
+		for ang in [180.0, 90.0, -90.0, 135.0, 0.0, 45.0, -135.0, -45.0, 1012.0, 1020.0, 1026.0]:
 			es = get_tree().get_nodes_in_group("enemies")
 			if es.size() == 0:
 				break
@@ -231,6 +231,9 @@ func _process(delta: float) -> void:
 			p.swing_left = 0.0
 			e.knock_vel = Vector2.ZERO
 			e.position = p.position + Vector2.RIGHT.rotated(deg_to_rad(ang)) * 12.0
+			if ang >= 1000.0:   # 화면에서 몸통 위에 겹쳐 보이는 자리 (화면 위로 ang-1000 픽셀)
+				var sy: float = -(ang - 1000.0)
+				e.position = p.position + Vector2(sy, sy)
 			e.hp = 1000.0
 			var hp0: float = e.hp
 			p.attack_buffer = 0.25   # 공격 버튼을 한 번 누른 것과 같음
