@@ -329,6 +329,18 @@ func _process(delta: float) -> void:
 		dev.toggle()
 		dev._give_money(); dev._unlock_all(); dev._set_lv("fire_ball", 5); dev._set_lv("fire_ball", -1)
 		dev._unlock_ult(); dev._toggle_god(); dev._refresh()
+		# 궁극기 고르기: 29개 모두 골라서 바로 써 보기 (쿨타임 없음 켜고)
+		dev._toggle_ult_free()
+		var cast_n := 0
+		for key in GameData.ULTIMATES.keys():
+			dev._pick_ult(key)
+			dev._ult_lv(1)
+			main.player.cast_ult()
+			if main.player.ult == key:
+				cast_n += 1
+			main.player.ult_cd = 0.0
+		dev._refresh()
+		print("dev ult pick ", cast_n, "/", GameData.ULTIMATES.size(), " lv=", main.player.ult_level)
 		print("dev ult=", main.player.ult, " coins=", main.coins, " weapons=", GameData.unlocked_weapons)
 		await get_tree().create_timer(0.5, true, false, true).timeout
 		_shot("devpanel")

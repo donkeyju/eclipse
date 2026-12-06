@@ -20,6 +20,8 @@ var panel: PanelContainer
 var badge: Label
 var gear: Button
 var skill_grid: GridContainer
+var ult_grid: HFlowContainer
+var ult_free := false  # 궁극기 쿨타임 없음 (개발자용)
 var info: Label
 var god_mode := false
 var was_paused := false
@@ -91,6 +93,8 @@ func toggle() -> void:
 func _process(_delta: float) -> void:
 	if god_mode and is_instance_valid(main.player):
 		main.player.hp = main.player.max_hp
+	if ult_free and is_instance_valid(main.player):
+		main.player.ult_cd = 0.0
 
 
 # ---------- 화면 만들기 ----------
@@ -130,13 +134,29 @@ func _build_panel() -> void:
 		["무기·장식 모두 열기", _unlock_all],
 		["궁극기 바로 열기", _unlock_ult],
 		["스킬 모두 초기화", _reset_skills],
+		["궁극기 쿨타임 없음 켜기/끄기", _toggle_ult_free],
+		["궁극기 Lv -", _ult_lv.bind(-1)],
+		["궁극기 Lv +", _ult_lv.bind(1)],
 	]
 	for b in buttons:
 		row.add_child(_button(b[0], b[1]))
 
+	# v0.13: 궁극기 29개를 골라서 바로 써 보기 (누르면 그 궁극기로 바뀜 → R 로 쓰기)
+	var ult_title := Label.new()
+	ult_title.text = "궁극기 고르기 (누른 뒤 창을 닫고 R)"
+	ult_title.add_theme_font_size_override("font_size", 10)
+	ult_title.add_theme_color_override("font_color", Color("ffd070"))
+	v.add_child(ult_title)
+	var uscroll := ScrollContainer.new()
+	uscroll.custom_minimum_size = Vector2(580, 84)
+	v.add_child(uscroll)
+	ult_grid = HFlowContainer.new()
+	ult_grid.custom_minimum_size = Vector2(570, 0)
+	uscroll.add_child(ult_grid)
+
 	# 스킬 레벨 표 (스크롤)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(580, 200)
+	scroll.custom_minimum_size = Vector2(580, 120)
 	v.add_child(scroll)
 	skill_grid = GridContainer.new()
 	skill_grid.columns = 4
@@ -157,6 +177,14 @@ func _refresh() -> void:
 	var p = main.player
 	info.text = "상태: %s · 방 %d · 스테이지 %d (궁극기는 스테이지 %d부터) · 엽전 %d · 박씨 %d · 영혼석 %d · 신물 조각 %d" % [
 		main.state, main.room, main.stage, GameData.ULT_MIN_STAGE, main.coins, GameData.baksi, GameData.soul_gems, GameData.relic_shards]
+	info.text += "\n궁극기: %s Lv%d · 쿨타임 없음 %s" % [GameData.ULTIMATES[p.ult]["name"] if p.ult != "" else "없음", p.ult_level, "켜짐" if ult_free else "꺼짐"]
+	for c in ult_grid.get_children():
+		c.queue_free()
+	for key in GameData.ULTIMATES.keys():
+		var u: Dictionary = GameData.ULTIMATES[key]
+		var ub := _button(("▶ " if p.ult == key else "") + u["name"], _pick_ult.bind(key))
+		ub.add_theme_color_override("font_color", u["color"])
+		ult_grid.add_child(ub)
 	for c in skill_grid.get_children():
 		c.queue_free()
 	# 스킬마다: [원소색 이름 LvN] [-] [+] [Lv5]
@@ -238,6 +266,27 @@ func _unlock_ult() -> void:
 	if key != "" and p.ult == "":
 		p.ult = key
 		p.ult_level = 1
+
+
+# 궁극기 하나를 골라 바로 쓸 수 있게 (스테이지 조건도 맞춤, 쿨타임 0)
+func _pick_ult(key: String) -> void:
+	var p = main.player
+	main.stage = maxi(main.stage, GameData.ULT_MIN_STAGE)
+	p.ult = key
+	p.ult_level = maxi(p.ult_level, 1)
+	p.ult_cd = 0.0
+
+
+func _ult_lv(change: int) -> void:
+	var p = main.player
+	if p.ult == "":
+		return
+	p.ult_level = clampi(p.ult_level + change, 1, 5)
+
+
+func _toggle_ult_free() -> void:
+	ult_free = not ult_free
+	main.player.ult_cd = 0.0
 
 
 func _reset_skills() -> void:
