@@ -121,3 +121,97 @@ Symbol fits inside the central 32x32.
 - 2026-12-06 번개 축복 그림 6개 완료: art/icons/boons/lightning/
 - 2026-12-06 물 축복 그림 7개 완료: art/icons/boons/water/ (water_veil = 물 장막)
 - 2026-12-06 궁극기 3개 완료: art/icons/ult/ (fire_lightning=천벌의 화살, fire_water=일월식, lightning_water=뇌우). 지금 게임의 아이콘 전부 완료
+
+## 7. 원소 8개 추가분 (2026-12-06 확정)
+
+### 7-1. 원소 문양 5개 (24x24, 가로 5칸)
+```
+Make a row of 5 element emblems, each drawn on an exact 24x24 pixel grid (chunky pixels), transparent background:
+1) Wind of Yeongdeung Halmang: three curling wind strokes.
+2) Ice of the moon spirit: a hexagonal frost crystal with a small crescent moon.
+3) Darkness of the underworld messenger Gangnim: a black iron chain ring with a red glint.
+4) Earth of Jacheongbi: a seed sprouting a thorny vine.
+5) Flower of the western flower garden: a five-petal magic flower.
+Use only dark, muted colors from the attached palette.
+[ICON] [STYLE]
+```
+
+### 7-2. 바람 축복 그림 (32x32, 가로 7칸, 파일 이름 순서: gust_slash, wind_blade, tail_step, back_wind, swift_cut, whirl_gather, eddy_kill)
+```
+Make a row of 7 skill symbols, 32x32 cells, 바람 element (teal-green wind tones):
+1) 돌풍 베기: a blade with a gust lifting a small figure upward.
+2) 바람 칼날: a curved boomerang-like wind blade.
+3) 순풍 걸음: a footprint with two speed lines behind.
+4) 등바람: a pair of wind swooshes pushing forward.
+5) 바람 가르기: a quick diagonal slash after a dash trail.
+6) 회오리 회전: a whirlwind pulling dots to its center.
+7) 회오리 자국: a small tornado rising from a fallen skull.
+Symbol fits inside the central 24x24. Use only dark, muted colors from the attached palette.
+[ICON] [STYLE]
+```
+
+### 7-3. 얼음 축복 그림 (32x32, 가로 7칸, 파일 이름 순서: frost_slash, frost_spear, shatter, moon_edge, full_moon, ice_wall, ice_mirror)
+```
+Make a row of 7 skill symbols, 32x32 cells, 얼음 element (pale ice-blue and white-blue tones):
+1) 서리 베기: a blade with frost crystals growing on it.
+2) 서리 창: an ice spear stuck in an icy floor patch.
+3) 서리 깨기: an ice block breaking into shards.
+4) 달빛 베기: a crescent-moon shaped blade hitting an ice cube.
+5) 보름달: a full moon with a sharp star glint.
+6) 빙벽 세우기: a thick ice wall blocking an arrow.
+7) 얼음 거울: an ice mirror reflecting a projectile.
+Symbol fits inside the central 24x24. Use only dark, muted colors from the attached palette.
+[ICON] [STYLE]
+```
+
+### 7-4. 어둠 축복 그림 (32x32, 가로 7칸, 파일 이름 순서: mark_slash, deep_mark, soul_chain, chain_spin, shadow_step, reaper_edge, soul_reap)
+```
+Make a row of 7 skill symbols, 32x32 cells, 어둠 element (black, dark grey and deep red underworld tones):
+1) 저승표 베기: a blade leaving a glowing underworld mark (circle with a sigil).
+2) 깊은 저승표: a mark sigil bursting in a ring.
+3) 저승 사슬: a dark chain with a hook pulling.
+4) 사슬 휘두르기: a chain swung in a circle.
+5) 그림자 걸음: a footprint turning into shadow.
+6) 저승 낫: a reaper scythe blade.
+7) 넋 거두기: a small soul wisp flowing into a heart.
+Symbol fits inside the central 24x24. Use only dark, muted colors from the attached palette.
+[ICON] [STYLE]
+```
+
+### 7-5. 대지 축복 그림 (32x32, 가로 7칸, 파일 이름 순서: thorn_vine, vine_slash, seed_plant, seed_dash, sprout, rock_slam, stone_skin)
+```
+Make a row of 7 skill symbols, 32x32 cells, 대지 element (brown, ochre and dark olive tones):
+1) 가시 덩굴: a thorny vine snaking along the ground.
+2) 덩굴 베기: a blade wrapped by a vine binding a foot.
+3) 씨앗 심기: a seed in the ground about to burst.
+4) 씨앗 뿌리기: three seeds scattered behind a footprint.
+5) 새싹: a sprout with a small heart.
+6) 땅 찍기: a fist slamming rocks with a shockwave.
+7) 돌 피부: a stone shield with cracks.
+Symbol fits inside the central 24x24. Use only dark, muted colors from the attached palette.
+[ICON] [STYLE]
+```
+
+### 7-6. 꽃 축복 그림 (32x32, 가로 7칸, 파일 이름 순서: petal_slash, petal_spin, seed_shot, heavy_scent, bloom_heal, ripe_fruit, flower_path)
+```
+Make a row of 7 skill symbols, 32x32 cells, 꽃 element (pink and dark olive tones):
+1) 꽃잎 베기: a blade trailing flower petals.
+2) 꽃잎 회오리: a spiral of petals.
+3) 꽃씨 탄: a flower seed projectile with a scent trail.
+4) 짙은 향기: a thick scent cloud around a wilted claw.
+5) 꽃향기: a blooming flower with a heart.
+6) 탐스러운 열매: a ripe fruit with coins.
+7) 꽃길 걸음: a path of small flowers behind a footprint.
+Symbol fits inside the central 24x24. Use only dark, muted colors from the attached palette.
+[ICON] [STYLE]
+```
+
+### 7-7. 궁극기 25개 (40x40, 한 번에 5개씩, 그림은 가운데 32px)
+목록과 효과는 docs/ELEMENTS_SPEC.md 5장. 요청 문구 틀:
+```
+Make a row of 5 ultimate skill symbols, 40x40 cells, dramatic, each mixing two element colors:
+1) [이름 영어 뜻] ([원소+원소]): [효과 한 줄 영어]
+...
+Symbol fits inside the central 32x32.
+[ICON] [STYLE]
+```
