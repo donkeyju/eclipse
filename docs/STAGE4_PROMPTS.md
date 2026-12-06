@@ -33,26 +33,26 @@
 
 ---
 
-## 1. 옥토끼 — 졸개 (48, 떼로 덤빔)
+## 1. 물귀신 — 졸개 (48, 떼로 덤빔) · 바뀐 초안
 
 **① 디자인**
 ```
-Design a ghostly moon rabbit: a gaunt, hunched hare with matted grey-black fur, overly long thin ears, a sunken face with hollow pale eye glints, long sharp front teeth, frost on its back. Unsettling, like a starving animal spirit. Body about 24 pixels tall. SIZE=48. [SPEC]
+Design a drowned water ghost (mulgwisin) crawling out of a hole in the ice: a gaunt grey-blue corpse-like figure, soaked ragged white-grey clothes, long wet black hair hanging over the face, thin grasping arms reaching forward, crawling low on the ground. Body about 24 pixels tall. SIZE=48. [SPEC]
 ```
 **② 전체 시트**
 ```
-옥토끼 전체 시트. Rows: design 1 / walk 4 (twitchy hops) / windup 2 (crouches low, ears flat) / attack 3 (lunging bite) / hit 1 / death 4 (collapses and crumbles into frost). [SHEET]
+물귀신 전체 시트. Rows: design 1 / emerge 3 (rises out of a dark ice hole, hands first) / walk 4 (crawling fast on all fours) / windup 2 (rears up, both hands reaching) / attack 3 (grabs forward at the ankles) / hit 1 / death 4 (sinks back down and melts into dark water). [SHEET]
 ```
 
-## 2. 방아 토끼 — 사수 (48)
+## 2. 얼음 손각시 — 사수 (48) · 바뀐 초안
 
 **① 디자인**
 ```
-Design a hulking moon rabbit pounding a stone mortar: tall emaciated hare standing upright, dark ragged fur, holding a heavy wooden pestle in both hands over a stone mortar filled with ice, pale eye glints, expressionless face. Eerie and heavy. Body about 38 pixels tall. SIZE=48. [SPEC]
+Design an ice maiden ghost (songaksi): a thin young woman spirit in a faded, frost-covered wedding hanbok, extremely long wet black hair falling to the ground and hiding her face except one pale eye, hands hidden in long sleeves, floating slightly. Silent and chilling. Body about 38 pixels tall. SIZE=48. [SPEC]
 ```
 **② 전체 시트**
 ```
-방아 토끼 전체 시트. Rows: design 1 / walk 4 (drags the mortar) / windup 2 (pestle raised high) / attack 3 (pounds the mortar, then flings an ice chunk) plus ONE extra cell with a single ice chunk / hit 1 / death 4 (falls over the cracked mortar). [SHEET]
+얼음 손각시 전체 시트. Rows: design 1 / walk 4 (gliding, hair dragging) / windup 2 (her hair lifts and spreads like needles) / attack 3 (hair whips forward, shooting ice needles) plus ONE extra cell with a single ice needle / hit 1 / death 4 (hair falls limp, she fades into frost). [SHEET]
 ```
 
 ## 3. 불개 — 돌진 (48, 2마리 짝)
@@ -66,15 +66,17 @@ Design a fire dog of Kkamak-nara, the land of darkness: a lean, wolf-like black 
 불개 전체 시트. Rows: design 1 / walk 4 (stalking) / windup 2 (crouches, mouth opening, ember glow) / charge 4 (full sprint, body stretched) / hit 1 / death 4 (dissolves into black smoke, the eyes fade last). [SHEET]
 ```
 
-## 4. 얼음 거북 — 방패 (48)
+## 4. 그슨대 — 방패 (48) · 바뀐 초안
+
+어둠 속에선 커져서 정면을 막고, **달빛 원 안에서는 작게 줄어들어 무방비**가 되는 그림자 거인이에요. 그래서 큰 모습·작은 모습 줄이 따로 있어요.
 
 **① 디자인**
 ```
-Design an ancient ice turtle: a massive dark turtle with a cracked shell covered in thick black ice and frozen spikes, an old scarred head with pale dead eyes, heavy clawed feet. Slow and tomb-like. Body about 38 pixels long. SIZE=48. [SPEC]
+Design a geuseundae, a Korean shadow giant spirit: a tall hunched figure made of thick black shadow and tattered dark cloth, very long arms, a featureless head with two small pale eyes, edges dissolving into smoke. Towering and oppressive. Body about 42 pixels tall. SIZE=48. [SPEC]
 ```
 **② 전체 시트**
 ```
-얼음 거북 전체 시트. Rows: design 1 / walk 4 (slow heavy steps) / guard 2 (pulls head and legs into the shell) / attack 3 (snapping bite forward) / flipped 2 (on its back, legs flailing — after hitting a wall) / hit 1 / death 4 (shell cracks apart). [SHEET]
+그슨대 전체 시트. Rows: design 1 / walk 4 (tall, slow looming steps) / guard 2 (spreads its long arms in front like a wall) / attack 3 (long arm sweep forward) / shrunk 2 (caught in moonlight: shrinks to half height, cowering, edges burning away) / hit 1 / death 4 (tears apart into black smoke). [SHEET]
 ```
 
 ## 5. 달무리 무녀 — 지원 (48)
