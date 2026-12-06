@@ -3,14 +3,14 @@
 > 만든 날: 2026-12-06 · 기준 도감: https://claude.ai/artifact/3Q2MBZHiaxbMqyPgU1Zf8w
 > 몬스터 이름·설정은 스토리 정리에 따라 바뀔 수 있어요. 바뀌면 이 파일의 해당 줄만 고치면 돼요.
 > 첨부 파일은 모두 GitHub 링크로 받아요 (링크 열기 → 오른쪽 위 다운로드 버튼).
-> 그림체 규칙은 `docs/ART_PROMPTS.md` 맨 위 "그림체 기준"과 같아요 (1픽셀 외곽선, 계단식 명암). **단, 팔레트는 2026-12-06부터 36색이 기본**이에요.
+> 그림체 규칙은 `docs/ART_PROMPTS.md` 맨 위 "그림체 기준"과 같아요 (1픽셀 외곽선, 계단식 명암). **단, 팔레트는 2026-12-06부터 38색(eclipse38)이 기본**이에요.
 
 ## 가장 쉬운 방법: md를 통째로 주고 이름만 말하기
 
 그림 AI에게 이 파일 전체를 한 번에 "다 그려 줘"라고 하면 잘 안 돼요. 한 번에 그림 한 장만 만들 수 있고, 여러 마리를 한 장에 섞거나 크기·색이 제멋대로 바뀌어요.
 대신 **md를 규칙서로 먼저 주고, 그다음엔 이름과 동작만 말하는 방식**은 잘 돼요.
 
-1. 새 대화창에 이 md 파일(GitHub에서 내려받기)과 [36색 팔레트](https://github.com/donkeyju/eclipse/blob/main/art/icons/eclipse36_icons_palette.png)를 첨부하고, 아래 첫 메시지를 붙여 넣어요.
+1. 새 대화창에 이 md 파일(GitHub에서 내려받기)과 [38색 팔레트](https://github.com/donkeyju/eclipse/blob/claude/project-thread-nk4g6n/art/palette/eclipse38_palette.png)를 첨부하고, 아래 첫 메시지를 붙여 넣어요.
 ```
 The attached markdown file is the art spec for my game's monsters, and the attached image is the only palette allowed.
 Rules for this whole chat:
@@ -30,19 +30,19 @@ Now draw ALL animations of this monster in ONE PNG laid out as a table: rows = d
 ## 쓰는 방법 (초보용 순서)
 
 1. 그림 도구 대화창을 **몬스터 하나당 하나** 엽니다.
-2. **팔레트 견본** [eclipse36_icons_palette.png](https://github.com/donkeyju/eclipse/blob/main/art/icons/eclipse36_icons_palette.png) (36색) 를 내려받아 첨부합니다. (이 색만 쓰게 하려고)
+2. **팔레트 견본** [eclipse38_palette.png](https://github.com/donkeyju/eclipse/blob/claude/project-thread-nk4g6n/art/palette/eclipse38_palette.png) (38색) 를 내려받아 첨부합니다. (이 색만 쓰게 하려고)
 3. 아래 **디자인 1장 요청**을 붙여 넣어 기본 모습 1칸을 받습니다. 마음에 들 때까지 여기서 고칩니다.
 4. 같은 대화창에서, 3번 결과를 첨부한 채로 **동작 시트 요청**을 하나씩 붙여 넣습니다. (모양이 덜 바뀝니다)
 5. 받은 그림을 프로젝트 파일 `game/art/monsters/<스테이지>/<이름>/` 에 올리거나 채팅에 바로 붙이고 이 스레드에 알려 주세요. 크기·색·발 위치를 검사하고 30색으로 정리해 드려요.
 
 **먼저 그릴 것 (게임에 바로 넣을 수 있는 순서):** 1스테이지 박벌레 → 씨앗 뱉개 → 굴러박 → 대박 괴물. 이 넷은 지금 게임의 슬라임·궁수·돌격병·보스 자리에 그림만 바꿔 끼우면 돼요.
 
-## 팔레트: 36색이 기본 (2026-12-06 결정)
+## 팔레트: 38색이 기본 (2026-12-06 결정)
 
-원래 30색에 물 #2f6fb0·#5aa0d8, 얼음 #a8d0e8, 번개 #f2e060, 바람 #6fb8a0, 꽃 #d87aa0 6색을 더한 **36색**을 몬스터·캐릭터·맵 모두의 기본 팔레트로 써요.
+원래 30색에 물 #2f6fb0·#5aa0d8, 얼음 #a8d0e8, 번개 #f2e060, 바람 #6fb8a0, 꽃 #d87aa0 6색, 그리고 밝은 바람색 #b8e0cc·밝은 꽃색 #f0c0d0 2색을 더한 **38색**을 몬스터·캐릭터·맵 모두의 기본 팔레트로 써요.
 - **달 계열** 몬스터: 잿빛 회색 + 물·얼음 3색으로 차갑게.
 - **번개·바람·꽃** 색은 몸의 작은 포인트(눈, 무늬, 꽃잎)에만. 빛나는 효과·탄은 게임 이펙트가 따로 그려요.
-- 어두운 분위기 규칙은 그대로: 가장 밝은 색(#f2c46a, #f2e060, #a8d0e8)은 아주 작은 점에만.
+- 어두운 분위기 규칙은 그대로: 가장 밝은 색(#f2c46a, #f2e060, #a8d0e8, #b8e0cc, #f0c0d0)은 아주 작은 점에만.
 - 달 보라 2색(#4a3a5e, #6e5a86)은 여전히 대별왕 전용.
 
 ## 공통 규격 (모든 몬스터 요청 끝에 붙이기)
@@ -58,7 +58,7 @@ Now draw ALL animations of this monster in ONE PNG laid out as a table: rows = d
 - Same shape, size and colors in every frame. Max 12 colors per monster (elites 14, bosses 20).
 - No effects: no slash trails, no glow, no projectiles, no element colors on the body (the game draws them).
 [STYLE]
-- Use ONLY the colors in the attached 36-color palette image; no other colors.
+- Use ONLY the colors in the attached 38-color palette image; no other colors.
 - Dark night mood, readable silhouette on a dark floor: a 1-pixel lighter rim on the top edge only.
 - Shading in 2-3 hard steps, never smooth gradients. No anti-aliasing, blur or noise.
 - 1-pixel outline in the darkest palette color (#0d0a10).
@@ -212,5 +212,5 @@ The hero's twin brother as the final boss, same height, face shape and proportio
 
 ## 정할 것
 
-1. ~~달 몬스터 색~~ → **결정: 36색을 기본 팔레트로** (2026-12-06).
+1. ~~달 몬스터 색~~ → **결정: 38색(eclipse38)을 기본 팔레트로** (2026-12-06).
 2. **보스 크기:** 일반 보스 96, 해·달 128로 잡았어요. 휴대폰 화면(780x360)에서 너무 크면 줄일게요.
