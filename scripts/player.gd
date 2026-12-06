@@ -51,6 +51,7 @@ var dead := false
 var dash_attack_window := 0.0   # 대시 직후 이 시간 안에 공격하면 "대시 공격"
 var hazard_tick := 0.0          # 불씨 바닥 피해 간격
 var heat := 0.0                 # v0.13 3장 햇볕 열기 (0~100, 가득 차면 피해, 구름 그늘에서 식음)
+var ice_vel := Vector2.ZERO   # v0.15 4장 얼음 위 미끄러지는 속도
 var zone_slow := 0.0            # v0.12 얼음 바닥 위에 있는 동안 (적 장판이 매 프레임 채움)
 # v0.11 새 원소 강화용
 var recent_dash := 0.0          # 바람 가르기: 대시 직후 평타 강화 시간
@@ -374,7 +375,14 @@ func _process(delta: float) -> void:
 			slow *= 0.6   # v0.12 달문장 얼음 바닥 위: 느려짐
 		if charging:
 			slow *= 0.5   # 활 모으는 동안 느리게
-		position += move * speed * (1.0 + 0.06 * lv("back_wind")) * slow * delta
+		var want: Vector2 = move * speed * (1.0 + 0.06 * lv("back_wind")) * slow
+		if main.room_map.is_ice(position):
+			# 4장 얼음 위: 바로 서지 못하고 미끄러짐 (속도가 천천히 따라감)
+			ice_vel = ice_vel.lerp(want, minf(4.0 * delta, 1.0))
+			position += ice_vel * delta
+		else:
+			ice_vel = want
+			position += want * delta
 
 	# 벽·소품·낭떠러지에 막힘 + 방 밖으로 못 나감 (대시 중에는 위에서 따로 처리)
 	if dash_time <= 0.0:
@@ -409,6 +417,10 @@ func _process(delta: float) -> void:
 			take_damage(10.0, true)   # 3장 햇빛 기둥: 피해 + 열기
 			heat = minf(heat + 25.0, 100.0)
 			main.spawn_effect("text", position, {"text": "햇빛!", "color": Color("f2c46a")})
+		elif main.room_map.theme == "s4":
+			hazard_tick = 0.6
+			take_damage(10.0, true)   # 4장 얼음 가시
+			main.spawn_effect("text", position, {"text": "얼음 가시!", "color": Color("bfe4ff")})
 		else:
 			take_damage(7.0, true)
 

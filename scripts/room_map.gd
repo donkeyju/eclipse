@@ -184,6 +184,10 @@ const S2_PROPS := ["banner", "bell", "drum", "gate_closed", "gate_open", "haetae
 	"railing_long", "railing_post", "railing_short", "steps2", "stone_lantern", "sun_moon_medallion", "tile_pile"]
 const S3_PROPS := ["arrow_stand", "banner", "bones", "boulder", "brazier", "gate_closed", "gate_open", "jars", "obelisk",
 	"rope_posts", "skull", "standing_stone", "steps2", "stump", "sun_boss_emblem", "sun_slab"]
+# v0.15 4장 달 사냥 (얼어붙은 호수) 소품
+const S4_PROPS := ["boat", "boat_frozen", "boat_sunk", "broken_posts", "dock_broken", "fence_piece", "frame_gate", "gate_closed", "gate_open",
+	"ice_block_a", "ice_block_b", "ice_shards_big", "ice_slab", "jangseung_a", "jangseung_b", "jangseung_c", "jangseung_d", "moon_altar",
+	"moon_boss_emblem", "reeds_l", "reeds_m", "reeds_xl", "rock", "snow_mound_a", "snow_mound_b", "stone_lantern", "well", "oar"]
 # 장마다 다른 "얇은 벽 판" 그림의 기준점 (그림 속 픽셀 좌표 = 바닥 경계선에 닿는 점)
 #   col = "/" 벽 판의 왼쪽 아래 끝, row = "\" 벽 판의 오른쪽 아래 끝, apex = 안쪽 모서리 꼭짓점, pillar = 기둥 발
 #   gate = 문(닫힘/열림) 그림의 왼쪽 아래 끝, gate_cells = 문 그림이 차지하는 칸 수, gate_at = 문 칸 g 에서 그 끝까지 (칸)
@@ -194,7 +198,15 @@ const THEME_ART := {
 	"s3": {"col": Vector2(3, 49), "row": Vector2(50, 48), "corners": [11, 12], "apex": Vector2(20, 31), "pillar": 8,
 		"pillar_base": Vector2(17, 46), "gate": Vector2(4, 68), "gate_before": 1, "gate_after": 2, "gate_at": 3.0, "medallion": "sun_boss_emblem",
 		"door": Color("3a2a26"), "door_h": 26.0},
+	# 4장: 벽 판 한 장이 3칸 (run 3). 그림마다 크기가 달라서 기준점을 판마다 따로 적음 (col_v / row_v)
+	"s4": {"run": 3, "col_v": [Vector2(8, 62), Vector2(4, 66), Vector2(6, 70), Vector2(10, 63)],
+		"row_v": [Vector2(75, 58), Vector2(72, 63), Vector2(74, 60), Vector2(75, 60)],
+		"col": Vector2(8, 62), "row": Vector2(75, 58), "corners": [10, 11], "apex": Vector2(24, 32), "pillar": 12,
+		"pillar_base": Vector2(14, 62), "gate": Vector2(12, 75), "gate_before": 0, "gate_after": 1, "gate_at": 2.0, "medallion": "moon_boss_emblem",
+		"door": Color("1a2230"), "door_h": 30.0},
 }
+var moon_spots: Array = []    # 4장 달빛 원 [위치, 반지름] (바닥 좌표). 이 밖은 어두움
+var dark_layer: Node2D = null
 var clouds: Array = []        # 3장 구름 그늘 [위치, 속도, 반지름] (바닥 좌표)
 
 
@@ -235,6 +247,16 @@ static func load_textures() -> void:
 		tex["s3haz%d" % i] = load(b3 + "hazard/%02d.png" % i)
 	for n in S3_PROPS:
 		tex["s3_" + n] = load(b3 + "props/%s.png" % n)
+	# v0.15 4장 달 사냥 그림
+	var b4 := "res://art/maps/ch4/"
+	for i in 16:
+		tex["s4floor%d" % i] = load(b4 + "floor/%02d.png" % i)
+	for i in 14:
+		tex["s4wall%d" % i] = load(b4 + "walls/%02d.png" % i)
+	for i in 6:
+		tex["s4haz%d" % i] = load(b4 + "hazard/%02d.png" % i)
+	for n in S4_PROPS:
+		tex["s4_" + n] = load(b4 + "props/%s.png" % n)
 	tex["old_rubble0"] = load(base + "v1/walls/03.png")
 	tex["old_rubble1"] = load(base + "v1/walls/07.png")
 
@@ -254,8 +276,9 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 	open_cells.clear()
 	theme = "s1"
 	if layout_name != "village" and main.stage >= 2:
-		theme = "s3" if main.stage >= 3 else "s2"
+		theme = "s4" if main.stage >= 4 else ("s3" if main.stage >= 3 else "s2")
 	clouds.clear()
+	moon_spots.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	# 가끔 좌우(대각선) 뒤집기 → 같은 배치도 다르게 보임
@@ -302,7 +325,7 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 					var o := Obstacle.new()
 					o.setup(main, ch, center)
 					if theme != "s1":
-						o.variant = _s2_prop(ch, rng) if theme == "s2" else _s3_prop(ch, rng)
+						o.variant = _s2_prop(ch, rng) if theme == "s2" else (_s3_prop(ch, rng) if theme == "s3" else _s4_prop(ch, rng))
 					elif ch == "#":
 						# 방 테두리 = 높은 돌담 기둥 / 방 안쪽 = 낮은 무너진 담 (엄폐물이 캐릭터를 가리지 않게)
 						var edge := x == 0 or y == 0 or x == w - 1 or y == h - 1
@@ -317,6 +340,18 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 					b.setup(main, "pot" if ch == "p" else "chest", center)
 					main.add_entity(b)
 					grid[y][x] = "."
+			if theme == "s4":
+				# 4장 바닥: 먹색 얼음(0~5)이 대부분, 눈(8~11) 가끔, 얼음 금·물결 고리(6·7) 드물게
+				var p4: int = rng.randi_range(0, 5)
+				var r4 := rng.randf()
+				if r4 < 0.14:
+					p4 = rng.randi_range(8, 11)
+				elif r4 < 0.24:
+					p4 = rng.randi_range(6, 7)
+				floor_pick[Vector2i(x, y)] = p4
+				if grid[y][x] == "~":
+					bolt_phase[Vector2i(x, y)] = rng.randf() * BOLT_CYCLE
+				continue
 			if theme == "s3":
 				# 3장 바닥: 붉은 돌판(0~5)이 대부분, 재 더미(8~11) 가끔, 용암 금·해 무늬(6·7) 드물게
 				var p3: int = rng.randi_range(0, 5)
@@ -360,7 +395,42 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 		for i in 3 + (1 if layout_name == "boss" else 0):
 			clouds.append([Vector2(rng.randf() * rect.size.x, rng.randf() * rect.size.y),
 				Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(7.0, 12.0), rng.randf_range(30.0, 40.0)])
+	if theme == "s4":
+		# 달빛 원 3~4개 (보스 방은 가운데에 큰 원 하나 더). 원 밖은 어두움
+		for i in 3 + rng.randi_range(0, 1):
+			moon_spots.append([Vector2(rng.randf_range(0.2, 0.8) * w * CELL, rng.randf_range(0.2, 0.8) * h * CELL), rng.randf_range(38.0, 52.0)])
+		moon_spots.append([start_pos, 40.0])   # 들어온 자리는 밝게
+		if layout_name == "boss":
+			moon_spots.append([Vector2(w, h) * CELL * 0.5, 70.0])
+	_update_dark_layer()
 	queue_redraw()
+
+
+# 4장 소품: 얼어붙은 호숫가 (배·장승·갈대·얼음 덩어리 …)
+func _s4_prop(ch: String, rng: RandomNumberGenerator) -> String:
+	var opts: Array = {"#": ["ice_block_a", "ice_block_b", "rock", "snow_mound_a", "jangseung_b", "reeds_l", "ice_shards_big"],
+		"t": ["jangseung_a", "jangseung_c", "jangseung_d", "stone_lantern"], "T": ["reeds_xl", "frame_gate", "stone_lantern"],
+		"d": ["boat_sunk", "dock_broken"], "f": ["fence_piece", "broken_posts"], "w": ["well"], "s": ["snow_mound_b", "ice_slab"],
+		"h": ["ice_block_a", "rock"]}.get(ch, ["ice_block_a"])
+	return "s4_" + opts[rng.randi_range(0, opts.size() - 1)]
+
+
+# 4장: 이 바닥 위치가 미끄러운 얼음인가? (눈 칸 8~11은 안 미끄러움)
+func is_ice(p: Vector2) -> bool:
+	if theme != "s4":
+		return false
+	var pk: int = floor_pick.get(cell_of(p), 0)
+	return pk < 8 or pk > 11
+
+
+# 4장 어둠: 달빛 원 밖을 어둡게 덮는 층 (캐릭터 위에 그려야 해서 따로 노드)
+func _update_dark_layer() -> void:
+	if dark_layer == null:
+		dark_layer = DarkLayer.new()
+		dark_layer.map = self
+		add_child(dark_layer)
+	dark_layer.visible = theme == "s4"
+	dark_layer.queue_redraw()
 
 
 # 2장 소품: 배치표 글자마다 어울리는 궁전 소품 (모두 지나갈 수 없음)
@@ -403,6 +473,7 @@ func _build_s2_walls(rng: RandomNumberGenerator) -> void:
 	var corners: Array = A["corners"]
 	_add_piece(wk % corners[rng.randi_range(0, 1)], _scr(CELL, CELL) - A["apex"], _scr(CELL, CELL).y - 1.0)
 	var gw: float = tex[theme + "_gate_closed"].get_width()
+	var run: int = A.get("run", 2)   # 벽 판 한 장이 몇 칸인지 (2·3장 = 2, 4장 = 3)
 	var gb: int = A["gate_before"]
 	var ga: int = A["gate_after"]
 	for side in ["col", "row"]:
@@ -436,26 +507,32 @@ func _build_s2_walls(rng: RandomNumberGenerator) -> void:
 			if taken.has(i) or char_at(cell_at.call(i)) != "#":
 				i += 1
 				continue
-			var two: bool = i + 1 < n and not taken.has(i + 1) and char_at(cell_at.call(i + 1)) == "#"
+			# 이어서 비어 있는 벽 칸 수 (최대 run 칸)
+			var free := 1
+			while free < run and i + free < n and not taken.has(i + free) and char_at(cell_at.call(i + free)) == "#":
+				free += 1
 			var r := rng.randf()
 			var v := 0 if r < 0.45 else (1 if r < 0.65 else (2 if r < 0.85 else 3))
+			var ca: Vector2 = A["col_v"][v] if A.has("col_v") else col_a
+			var ra: Vector2 = A["row_v"][v] if A.has("row_v") else row_a
 			if side == "row":
 				v += 4
-			if two:
-				var p: Vector2 = line.call(i + 2.0)
-				_add_piece(wk % v, p - (col_a if side == "col" else row_a), p.y)
-				i += 2
+			if free == run:
+				var p: Vector2 = line.call(float(i + run))
+				_add_piece(wk % v, p - (ca if side == "col" else ra), p.y)
+				i += run
 			else:
-				# 한 칸만 남으면 판의 반쪽만 그리고, 잘린 곳은 기둥으로 가림
-				var p1: Vector2 = line.call(i + 1.0)
+				# 칸이 모자라면 판의 일부만 그리고, 잘린 곳은 기둥으로 가림
+				var p1: Vector2 = line.call(float(i + free))
 				var t: Texture2D = tex[wk % v]
+				var cut := 24.0 * free + 1.0
 				if side == "col":
-					wall_pieces.append({"key": wk % v, "pos": p1 - col_a, "region": Rect2(0, 0, col_a.x + 25.0, t.get_height()), "sort": p1.y})
+					wall_pieces.append({"key": wk % v, "pos": p1 - ca, "region": Rect2(0, 0, ca.x + cut, t.get_height()), "sort": p1.y})
 				else:
-					var x0 := row_a.x - 25.0
-					wall_pieces.append({"key": wk % v, "pos": p1 - row_a + Vector2(x0, 0), "region": Rect2(x0, 0, t.get_width() - x0, t.get_height()), "sort": p1.y})
+					var x0 := maxf(ra.x - cut, 0.0)
+					wall_pieces.append({"key": wk % v, "pos": p1 - ra + Vector2(x0, 0), "region": Rect2(x0, 0, t.get_width() - x0, t.get_height()), "sort": p1.y})
 				_add_pillar(line.call(float(i)))
-				i += 1
+				i += free
 	wall_pieces.sort_custom(func(a, b): return a["sort"] < b["sort"])
 
 

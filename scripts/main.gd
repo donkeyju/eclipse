@@ -64,8 +64,20 @@ const ROOM_WAVES_3 := [
 	[["second_sun"]],
 ]
 const ELITE_WAVES_3 := [["s3_elite", "s3_bul", "s3_bul"], ["s3_mirror", "s3_boar"]]
-const MAX_STAGE := 3   # 지금 만들어진 마지막 장
-const STAGE_NAMES := {1: "박 넝쿨 길", 2: "천지왕의 궁전", 3: "해 사냥"}
+# v0.15 4장 달 사냥 (얼어붙은 호수): 맵만 먼저. 4장 몬스터 그림이 오기 전까지는 앞 장 몬스터를 섞어 씀 (임시)
+#   보스도 임시로 해문장·달문장 (4장 체력 배율 적용 안 됨 → 보스는 그대로)
+const ROOM_WAVES_4 := [
+	[["s3_bul", "s2_jol", "s3_bul"], ["s2_jol", "s3_bul", "s3_mirror"]],
+	[["s3_bul", "s2_drum", "s3_boar", "s2_jol"], ["s2_guard", "s3_bul", "s3_heuk"]],
+	[["s2_horse", "s3_mirror", "s3_bul", "s2_boy"], ["s3_heuk", "s3_heuk", "s2_jol", "s3_bul"]],
+	[["s3_boar", "s2_guard", "s3_hwaro", "s2_jol", "s3_bul"], ["s3_mirror", "s2_drum", "s3_heuk", "s2_jol", "s3_boar"]],
+	[["s2_drum", "s3_boar", "s2_guard", "s3_heuk", "s3_bul"], ["s3_boar", "s2_horse", "s2_jol", "s3_bul", "s3_heuk"]],
+	[["s3_boar", "s3_mirror", "s2_guard", "s2_boy", "s3_bul"], ["s2_guard", "s3_mirror", "s2_horse", "s3_bul", "s2_jol", "s3_heuk"]],
+	[["sun_gen", "moon_gen"]],
+]
+const ELITE_WAVES_4 := [["s3_elite", "s2_jol", "s3_bul"], ["s2_elite", "s3_bul"]]
+const MAX_STAGE := 4   # 지금 만들어진 마지막 장
+const STAGE_NAMES := {1: "박 넝쿨 길", 2: "천지왕의 궁전", 3: "해 사냥", 4: "달 사냥"}
 
 var player: Player
 var hud: Hud
@@ -298,6 +310,8 @@ func dev_jump_to_boss() -> void:
 
 # 지금 방의 웨이브 목록 (엘리트 방이면 엘리트 웨이브)
 func room_waves() -> Array:
+	if stage >= 4:
+		return ELITE_WAVES_4 if elite_room else ROOM_WAVES_4[room - 1]
 	if stage >= 3:
 		return ELITE_WAVES_3 if elite_room else ROOM_WAVES_3[room - 1]
 	if stage >= 2:
@@ -314,7 +328,9 @@ func _next_room(reward: Dictionary) -> void:
 	if room >= MAX_ROOMS:
 		_build_room("boss")
 		state = "fight"
-		if stage >= 3:
+		if stage >= 4:
+			hud.show_message("보스 방! (임시) 얼어붙은 호수에 해문장·달문장이 다시 나타났다 — 4장 보스는 그림이 오면 바뀌어요", Color("bfe4ff"), 3.0)
+		elif stage >= 3:
 			hud.show_message("보스 방! 하늘에 뜬 두 번째 해 — 흑점이 열릴 때 치세요", Color("ff8a3a"), 3.0)
 		elif stage >= 2:
 			hud.show_message("보스 방! 궁전 수문장 해문장·달문장 — 둘을 떼어 놓으세요", Color("ffd070"), 3.0)
@@ -334,7 +350,7 @@ func _next_room(reward: Dictionary) -> void:
 	if player.lv("water_veil") > 0:
 		player.shield = 1 + int((player.lv("water_veil") - 1) / 2)   # Lv1·3·5 → 1·2·3번
 	if elite_room:
-		hud.show_message("엘리트 방! %s이(가) 길을 막는다 — 보상 2번" % ["가시박 왕", "뇌해태", "삼족오"][mini(stage, 3) - 1], Color("ffb070"), 2.5)
+		hud.show_message("엘리트 방! %s이(가) 길을 막는다 — 보상 2번" % ["가시박 왕", "뇌해태", "삼족오", "삼족오"][mini(stage, 4) - 1], Color("ffb070"), 2.5)
 	else:
 		hud.show_message("방 %d / %d — 보상: %s" % [room, MAX_ROOMS - 1, Icons.reward_name(reward)], Color.WHITE, 2.0)
 

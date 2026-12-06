@@ -32,13 +32,14 @@ func _process(_delta: float) -> void:
 
 func _strike() -> void:
 	var sun: bool = map.theme == "s3"   # 3장: 번개 대신 햇빛 기둥 (원소 없는 피해)
-	Sfx.play("boom" if sun else "zap")
+	var ice: bool = map.theme == "s4"   # 4장: 얼음 가시가 솟음 (얼음 피해 → 적에게 냉기)
+	Sfx.play("hit_ice" if ice else ("boom" if sun else "zap"))
 	if main.player.position.distance_to(position) < 60.0:
 		main.shake(2.0)
 	# 칸 위의 적에게도 떨어짐 (크기가 큰 적도 맞음)
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if map.cell_of(e.position) == cell and e.drop_h <= 0.0:
-			e.take_hit(10.0, "" if sun else "lightning", Vector2.ZERO)
+			e.take_hit(10.0, "ice" if ice else ("" if sun else "lightning"), Vector2.ZERO)
 
 
 func _draw() -> void:
