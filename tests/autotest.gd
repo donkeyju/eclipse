@@ -17,6 +17,7 @@ var npc_i := 0
 var npc_shots := []
 var orb_shot := false
 var dev_boss := false
+var boss_jump_stage := 0   # BOSSTEST=1: 장마다 첫 방에서 바로 보스 방으로
 
 var hug_done := false
 var motion_done := false
@@ -342,6 +343,13 @@ func _process(delta: float) -> void:
 			if c is DevMode:
 				c._go_boss()
 		print("dev jump room=", main.room)
+		return
+	if OS.get_environment("BOSSTEST") == "1" and main.room == 1 and main.state == "fight" and boss_jump_stage != main.stage and t > 1.0:
+		boss_jump_stage = main.stage
+		for c in main.get_children():
+			if c is DevMode:
+				c._go_boss()
+		print("BOSSTEST stage ", main.stage, " jump room=", main.room)
 		return
 	if OS.get_environment("MORTAL") != "1":
 		p.hp = p.max_hp  # 테스트용 무적

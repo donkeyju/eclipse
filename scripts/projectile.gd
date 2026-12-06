@@ -24,6 +24,10 @@ var pull := false           # 저승 사슬: 맞은 적을 끌어옴
 var patch := ""             # 서리 창: 멈춘 자리에 얼음 장판
 var weaken := false         # 꽃씨 탄: 맞은 적 약화
 var start_life := 0.0
+# v0.12 2장 적 탄
+var tex: Texture2D = null   # 달문장 얼음 창처럼 그림이 있는 탄
+var land_zone := ""         # 멈춘 자리에 남길 적 장판 ("ice")
+var ecolor := Color("c050ff")   # 적 탄 색 (뇌해태 번개 = 노랑)
 
 
 func setup(_main, pos: Vector2, _vel: Vector2, dmg: float, _team: String, _element: String) -> void:
@@ -111,6 +115,10 @@ func _process(delta: float) -> void:
 
 
 func _hit() -> void:
+	if land_zone != "":
+		var z := EnemyZone.new()
+		z.setup(main, land_zone, position, {"r": 24.0, "life": 4.0})
+		main.add_entity(z)
 	if patch == "ice":
 		var a := SkillArea.new()
 		a.setup_u(main, position, {"r": 22.0, "dur": 3.0, "tick": 0.6, "tdmg": 3.0 * main.player.power, "els": ["ice"], "color": GameData.ELEMENTS["ice"]["color"]})
@@ -146,7 +154,12 @@ func _draw() -> void:
 		draw_line(lift - sd * 7.0, lift + sd * 4.0, Color(col, 0.35), 4.0)
 		draw_line(lift - sd * 4.0, lift + sd * 4.0, core, 2.0)
 		draw_circle(lift + sd * 3.0, 2.0, col)
+	elif tex != null:
+		# 그림이 있는 적 탄 (날아가는 방향으로 돌림)
+		var sd2: Vector2 = main.floor_dir_to_screen(vel).normalized()
+		draw_set_transform_matrix(main.counter * Transform2D(sd2.angle(), lift))
+		draw_texture(tex, -tex.get_size() * 0.5)
 	else:
 		# 적 탄: 보라색 네모 (픽셀 느낌)
-		draw_rect(Rect2(lift + Vector2(-2, -2), Vector2(4, 4)), Color("c050ff"))
-		draw_rect(Rect2(lift + Vector2(-1, -1), Vector2(2, 2)), Color("ffd0ff"))
+		draw_rect(Rect2(lift + Vector2(-2, -2), Vector2(4, 4)), ecolor)
+		draw_rect(Rect2(lift + Vector2(-1, -1), Vector2(2, 2)), ecolor.lightened(0.7))

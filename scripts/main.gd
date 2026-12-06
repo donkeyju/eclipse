@@ -38,6 +38,21 @@ const ROOM_WAVES := [
 	[["brute", "crow", "archer", "archer", "vinehand"], ["brute", "archer", "crow", "slime", "slime", "vinehand"]],
 	[["boss"]],
 ]
+# v0.12 2장 천지왕의 궁전 (천둥 계열: 처음부터 대전 상태, 번개 피해 절반)
+#   s2_jol 뇌졸(졸개) · s2_drum 천둥북 고수(제자리 충격파) · s2_horse 구름말(돌진 + 전기 줄)
+#   s2_guard 궁전 창졸(정면 방패 + 긴 창) · s2_boy 뇌고 동자(도망 다니며 동료에게 번개 껍질)
+const ROOM_WAVES_2 := [
+	[["s2_jol", "s2_jol", "s2_jol"], ["s2_jol", "s2_jol", "s2_drum"]],
+	[["s2_jol", "s2_jol", "s2_drum", "s2_horse"], ["s2_guard", "s2_jol", "s2_jol"]],
+	[["s2_guard", "s2_drum", "s2_jol", "s2_boy"], ["s2_horse", "s2_horse", "s2_jol", "s2_jol"]],
+	[["s2_guard", "s2_guard", "s2_boy", "s2_jol", "s2_jol"], ["s2_horse", "s2_drum", "s2_jol", "s2_jol", "s2_guard"]],
+	[["s2_drum", "s2_drum", "s2_horse", "s2_guard", "s2_boy"], ["s2_guard", "s2_horse", "s2_jol", "s2_jol", "s2_jol"]],
+	[["s2_guard", "s2_horse", "s2_drum", "s2_boy", "s2_jol"], ["s2_guard", "s2_guard", "s2_horse", "s2_jol", "s2_jol", "s2_boy"]],
+	[["sun_gen", "moon_gen"]],
+]
+const ELITE_WAVES_2 := [["s2_elite", "s2_jol", "s2_jol"], ["s2_drum", "s2_horse"]]
+const MAX_STAGE := 2   # 지금 만들어진 마지막 장
+const STAGE_NAMES := {1: "박 넝쿨 길", 2: "천지왕의 궁전"}
 
 var player: Player
 var hud: Hud
@@ -50,7 +65,7 @@ var cam_lead := Vector2.ZERO
 var zoom_extra := 0.0
 var slowmo_end_ms := 0
 var slowmo_scale := 1.0
-var stage := 1   # 지금 몇 번째 스테이지인지 (지금은 1스테이지만 있음)
+var stage := 1   # 지금 몇 번째 스테이지인지 (v0.12: 1장 → 2장)
 var wave := 0
 var state := "start"     # hub / start / fight / room_reward / gates / shop / boss_reward / dead / victory
 var pending_spawns := 0  # 곧 나타날 예정인 적 수
@@ -197,6 +212,9 @@ func start_run() -> void:
 	player.reset_stats()
 	GameData.runs += 1
 	room = 0
+	stage = 1
+	if OS.get_environment("START_STAGE") != "":
+		stage = int(OS.get_environment("START_STAGE"))   # 테스트용: 2장부터 시작
 	coins = 15 * GameData.tree_level("coin")
 	revive_used = false
 	shop_seen = false
@@ -267,6 +285,8 @@ func dev_jump_to_boss() -> void:
 
 # 지금 방의 웨이브 목록 (엘리트 방이면 엘리트 웨이브)
 func room_waves() -> Array:
+	if stage >= 2:
+		return ELITE_WAVES_2 if elite_room else ROOM_WAVES_2[room - 1]
 	return ELITE_WAVES if elite_room else ROOM_WAVES[room - 1]
 
 
@@ -279,7 +299,10 @@ func _next_room(reward: Dictionary) -> void:
 	if room >= MAX_ROOMS:
 		_build_room("boss")
 		state = "fight"
-		hud.show_message("보스 방! 하늘 덩굴 끝의 대박 괴물이 나타났다", Color("ff8090"), 3.0)
+		if stage >= 2:
+			hud.show_message("보스 방! 궁전 수문장 해문장·달문장 — 둘을 떼어 놓으세요", Color("ffd070"), 3.0)
+		else:
+			hud.show_message("보스 방! 하늘 덩굴 끝의 대박 괴물이 나타났다", Color("ff8090"), 3.0)
 		return
 	if reward.get("type", "") == "shop":
 		_build_room("market")
@@ -294,19 +317,23 @@ func _next_room(reward: Dictionary) -> void:
 	if player.lv("water_veil") > 0:
 		player.shield = 1 + int((player.lv("water_veil") - 1) / 2)   # Lv1·3·5 → 1·2·3번
 	if elite_room:
-		hud.show_message("엘리트 방! 가시박 왕이 길을 막는다 — 보상 2번", Color("ffb070"), 2.5)
+		hud.show_message("엘리트 방! %s이(가) 길을 막는다 — 보상 2번" % ("뇌해태" if stage >= 2 else "가시박 왕"), Color("ffb070"), 2.5)
 	else:
 		hud.show_message("방 %d / %d — 보상: %s" % [room, MAX_ROOMS - 1, Icons.reward_name(reward)], Color.WHITE, 2.0)
 
 
 func _spawn_wave(list: Array) -> void:
 	list = list.duplicate()
-	if wave == 0 and curse_on("more_enemies") and not "boss" in list:
-		list.append_array(["slime", "slime"])   # 저주: 방마다 적 +2
+	if wave == 0 and curse_on("more_enemies") and not room >= MAX_ROOMS:
+		list.append_array(["s2_jol", "s2_jol"] if stage >= 2 else ["slime", "slime"])   # 저주: 방마다 적 +2
 	for kind in list:
 		var pos := room_map.random_free_spot(player.position, 90.0, 230.0)
 		if kind == "boss":
 			pos = room_map.cell_center(Vector2i(4, 4))
+		elif kind == "sun_gen":
+			pos = room_map.cell_center(Vector2i(5, 3))
+		elif kind == "moon_gen":
+			pos = room_map.cell_center(Vector2i(3, 6))
 		spawn_effect("spawn", pos, {})
 		pending_spawns += 1
 		# 0.6초 뒤에 진짜 등장 (그 동안 빨간 표시가 보임)
@@ -445,9 +472,11 @@ func _open_gates() -> void:
 		var extra_el: Array = held_elements() if held_elements().size() >= 2 else GameData.ELEMENTS.keys()
 		rewards.append({"type": "element", "el": extra_el[randi() % extra_el.size()]})
 		spots.append(room_map.random_free_spot(player.position, 50.0, 110.0))
+	room_map.open_cells = cells.duplicate()
 	for i in spots.size():
 		var g := Gate.new()
 		g.setup(self, spots[i], rewards[i])
+		g.palace = room_map.theme == "s2" and i < cells.size()
 		g.masked = curse_on("hide_gates")   # 저주: 문 위 보상 그림 숨김
 		entities.add_child(g)
 	hud.show_message("문이 열렸다! 원하는 보상의 문으로 들어가세요", Color("ffe14d"), 2.5)
@@ -582,7 +611,10 @@ func choose_reward(index: int) -> void:
 		"mago", "elite_reward":
 			_mago_next()
 		"boss_reward":
-			_victory()
+			if stage < MAX_STAGE:
+				_next_stage()
+			else:
+				_victory()
 
 
 func _apply_reward(r: Dictionary) -> void:
@@ -743,6 +775,21 @@ func revive() -> void:
 		hud.show_message("부활!", Color("ffe14d"))
 
 
+# v0.12: 1장 보스를 잡으면 다음 장으로 (방 번호는 다시 1부터)
+func _next_stage() -> void:
+	GameData.boss_kills += 1
+	GameData.relic_shards += 1   # 보스마다 신물 조각 1개
+	GameData.save_game()
+	stage += 1
+	room = 0
+	shop_seen = false
+	check_ult_evolve()
+	var els: Array = held_elements() if held_elements().size() >= 2 else GameData.ELEMENTS.keys()
+	_next_room({"type": "element", "el": els[randi() % els.size()]})
+	hud.show_message("%d장 — %s" % [stage, STAGE_NAMES.get(stage, "")], Color("f2e060"), 3.5)
+	shake(3.0)
+
+
 func _victory() -> void:
 	state = "victory"
 	GameData.boss_kills += 1
@@ -752,7 +799,7 @@ func _victory() -> void:
 	GameData.baksi += 3
 	GameData.relic_shards += 1
 	GameData.save_game()
-	hud.show_end("승리! 심연의 문지기를 쓰러뜨렸다\n영혼석 +%d (남은 엽전 포함) · 박씨 +3 · 신물 조각 +1" % earned, false)
+	hud.show_end("승리! %d장 %s의 수문장을 쓰러뜨렸다\n" % [stage, STAGE_NAMES.get(stage, "")] + "영혼석 +%d (남은 엽전 포함) · 박씨 +3 · 신물 조각 +1" % earned, false)
 
 
 # ===== 다른 스크립트가 부르는 도우미 함수들 =====
@@ -843,6 +890,12 @@ func on_enemy_killed(enemy) -> void:
 		for e in get_tree().get_nodes_in_group("enemies"):
 			if e != enemy:
 				e.die()
+	elif enemy.kind in ["sun_gen", "moon_gen"]:
+		shake(5.0)
+		for b in get_bosses():
+			if b != enemy:
+				b.enrage()
+		hud.show_message("%s이 쓰러졌다! %s이 분노한다!" % ["해문장" if enemy.kind == "sun_gen" else "달문장", "달문장" if enemy.kind == "sun_gen" else "해문장"], Color("ffb070"), 2.0)
 	elif enemy.kind in Enemy.BOSS_KINDS:
 		shake(4.0)
 		hud.show_message("반쪽 하나를 쓰러뜨렸다! 나머지 하나!", Color("ffb070"), 1.5)

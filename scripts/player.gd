@@ -48,6 +48,7 @@ var walk_time := 0.0
 var dead := false
 var dash_attack_window := 0.0   # 대시 직후 이 시간 안에 공격하면 "대시 공격"
 var hazard_tick := 0.0          # 불씨 바닥 피해 간격
+var zone_slow := 0.0            # v0.12 얼음 바닥 위에 있는 동안 (적 장판이 매 프레임 채움)
 # v0.11 새 원소 강화용
 var recent_dash := 0.0          # 바람 가르기: 대시 직후 평타 강화 시간
 var unseen := 0.0               # 그림자 걸음: 적이 못 보는 시간
@@ -366,6 +367,8 @@ func _process(delta: float) -> void:
 			_dash_end()
 	else:
 		var slow := 0.25 if anim.begins_with("attack") and anim_lock > 0.0 else 1.0   # 휘두르는 동안은 거의 멈춤
+		if zone_slow > 0.0:
+			slow *= 0.6   # v0.12 달문장 얼음 바닥 위: 느려짐
 		position += move * speed * (1.0 + 0.06 * lv("back_wind")) * slow * delta
 
 	# 벽·소품·낭떠러지에 막힘 + 방 밖으로 못 나감 (대시 중에는 위에서 따로 처리)
@@ -377,9 +380,15 @@ func _process(delta: float) -> void:
 
 	# 불씨 바닥: 밟고 있으면 0.5초마다 피해 (대시 중엔 안 받음)
 	hazard_tick = max(hazard_tick - delta, 0.0)
+	zone_slow = max(zone_slow - delta, 0.0)
 	if dash_time <= 0.0 and main.room_map.is_hazard(position) and hazard_tick <= 0.0:
 		hazard_tick = 0.5
-		take_damage(7.0, true)
+		if main.room_map.theme == "s2":
+			hazard_tick = 0.6
+			take_damage(12.0, true)   # 2장 번개 칸: 한 번 세게
+			main.spawn_effect("text", position, {"text": "낙뢰!", "color": Color("f2e060")})
+		else:
+			take_damage(7.0, true)
 
 	# --- 행동 입력 ---
 	# 대시는 2번까지 연속으로 쓸 수 있고, 한 번씩 다시 충전됨

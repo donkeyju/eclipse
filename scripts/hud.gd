@@ -188,6 +188,14 @@ func _on_draw() -> void:
 		c.draw_rect(Rect2(290, 328, 200, 7), Color("1a1020"))
 		c.draw_rect(Rect2(291, 329, 198 * boss.hp / boss.max_hp, 5), Color("b03060"))
 		c.draw_rect(Rect2(390, 328, 1, 7), Color("e8d8b0"))   # 절반 표시 (여기서 쪼개짐)
+	elif bosses.size() > 0 and bosses[0].kind in ["sun_gen", "moon_gen"]:
+		# v0.12 2장: 해문장·달문장 체력을 나란히
+		c.draw_string(GameData.small_font, Vector2(318, 324), "궁전 수문장 — 해문장 · 달문장", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ffd070"))
+		for b in bosses:
+			var gx := 290.0 if b.kind == "sun_gen" else 394.0
+			var col := Color("d0602a") if b.kind == "sun_gen" else Color("5aa0d8")
+			c.draw_rect(Rect2(gx, 328, 96, 7), Color("1a1020"))
+			c.draw_rect(Rect2(gx + 1, 329, 94 * b.hp / b.max_hp, 5), col)
 	elif bosses.size() > 0:
 		c.draw_string(GameData.small_font, Vector2(340, 324), "대박 괴물 — 반쪽 둘", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ff8090"))
 		for i in bosses.size():

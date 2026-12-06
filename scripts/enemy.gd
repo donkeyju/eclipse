@@ -26,8 +26,21 @@ const STATS := {
 	"elite":  {"hp": 210.0, "speed": 30.0, "radius": 15.0, "dmg": 20.0},   # 가시박 왕 (엘리트)
 	"boss_l": {"hp": 270.0, "speed": 44.0, "radius": 14.0, "dmg": 16.0},   # 대박 괴물 왼쪽 반쪽 (근접)
 	"boss_r": {"hp": 270.0, "speed": 26.0, "radius": 14.0, "dmg": 12.0},   # 오른쪽 반쪽 (씨앗 쏘기)
+	# v0.12 2장 천지왕의 궁전
+	"s2_jol":   {"hp": 30.0, "speed": 38.0, "radius": 9.0, "dmg": 11.0},    # 뇌졸: 몰려와 박치기
+	"s2_drum":  {"hp": 46.0, "speed": 0.0, "radius": 11.0, "dmg": 12.0},    # 천둥북 고수: 제자리 충격파
+	"s2_horse": {"hp": 60.0, "speed": 30.0, "radius": 12.0, "dmg": 16.0},   # 구름말: 돌진 + 전기 줄
+	"s2_guard": {"hp": 64.0, "speed": 24.0, "radius": 11.0, "dmg": 16.0},   # 궁전 창졸: 정면 방패 + 긴 창
+	"s2_boy":   {"hp": 30.0, "speed": 40.0, "radius": 8.0, "dmg": 6.0},     # 뇌고 동자: 동료에게 번개 껍질
+	"s2_elite": {"hp": 230.0, "speed": 30.0, "radius": 16.0, "dmg": 20.0},  # 뇌해태 (엘리트)
+	"sun_gen":  {"hp": 560.0, "speed": 30.0, "radius": 18.0, "dmg": 20.0},  # 해문장 (보스)
+	"moon_gen": {"hp": 560.0, "speed": 30.0, "radius": 18.0, "dmg": 18.0},  # 달문장 (보스)
 }
-const BOSS_KINDS := ["boss", "boss_l", "boss_r"]
+const BOSS_KINDS := ["boss", "boss_l", "boss_r", "sun_gen", "moon_gen"]
+const ELITE_KINDS := ["elite", "s2_elite"]
+const ELITE_NAMES := {"elite": "가시박 왕", "s2_elite": "뇌해태"}
+const THUNDER_KIN := ["s2_jol", "s2_drum", "s2_horse", "s2_guard", "s2_boy", "s2_elite"]   # 천둥 계열: 대전 상태로 시작, 번개 피해 절반
+const STATIONARY := ["vinehand", "s2_drum"]
 # 엘리트 특성 (하나를 무작위로)
 const ELITE_TRAITS := {"swift": "날쌘", "tough": "단단한", "rage": "성난"}
 
@@ -74,15 +87,29 @@ var shell := 0        # 엘리트 껍질 (반응 3번이면 깨짐)
 var trait_id := ""
 var split_done := false
 var fly_h := 0.0      # 바람까마귀가 떠 있는 높이 (그림만)
+# v0.12 2장
+var kin_t := 0.0          # 천둥 계열: 대전이 풀리면 다시 걸리기까지
+var barrier := 0.0        # 뇌고 동자가 씌워 준 번개 껍질 (피해를 먼저 막음, 반응은 3배로 깎음)
+var guard_dir := Vector2.LEFT   # 창졸 방패가 향한 방향 (천천히 돌아감)
+var charge_from := Vector2.ZERO # 돌진 시작 자리 (구름말 전기 줄)
+var pattern_hit := false  # 이번 공격이 이미 맞혔는지
+var enraged := false      # 보스: 짝이 쓰러지면 분노
+var enrage_t := 0.0       # 분노 그림을 보여 줄 시간
+var evap_cd := 0.0        # 해문장 증발 간격
 
 # v0.10: 1스테이지 몬스터 그림 (48x48 칸 가로 한 줄, 발 줄 44, SW = 왼쪽 아래를 봄 / NW = 왼쪽 위)
 # v0.11: 칸 크기(cell)와 발 줄(feet)이 몬스터마다 다름 (보스 96칸, 반쪽·엘리트 64칸)
 const SPRITE_SET := {"slime": "s1_bakbeolle", "archer": "s1_seed_spitter", "brute": "s1_gulleobak",
 	"vinehand": "s1_vinehand", "crow": "s1_wind_crow", "elite": "s1_gasibak_elite",
-	"boss": "s1_daebak_boss", "boss_l": "s1_daebak_half_L", "boss_r": "s1_daebak_half_R"}
-const CELLS := {"boss": [96, 92.0], "boss_l": [64, 60.0], "boss_r": [64, 60.0], "elite": [64, 60.0], "crow": [48, 41.0]}
+	"boss": "s1_daebak_boss", "boss_l": "s1_daebak_half_L", "boss_r": "s1_daebak_half_R",
+	"s2_jol": "s2_noejol", "s2_drum": "s2_cheondungbuk", "s2_horse": "s2_gureummal", "s2_guard": "s2_changjol",
+	"s2_boy": "s2_noego", "s2_elite": "s2_noehaetae_elite", "sun_gen": "s2_haemunjang_boss", "moon_gen": "s2_dalmunjang_boss"}
+const CELLS := {"boss": [96, 92.0], "boss_l": [64, 60.0], "boss_r": [64, 60.0], "elite": [64, 60.0], "crow": [48, 41.0],
+	"s2_elite": [64, 60.0], "sun_gen": [96, 92.0], "moon_gen": [96, 92.0]}
+const X_OFFSET := {"s2_guard": -6.0}   # 창졸 그림은 몸이 칸 가운데보다 오른쪽에 있음 (창을 앞으로 뻗을 자리)
 const ACTIONS := ["idle", "walk", "windup", "attack", "roll", "hit", "death",
-	"seed_windup", "seed_attack", "roll_windup", "split"]
+	"seed_windup", "seed_attack", "roll_windup", "split",
+	"shield", "charge", "cast", "run", "enraged", "throw", "fire"]
 static var msheets := {}       # "slime/SW/walk" -> 그림
 var anim_t := 0.0              # 동작 그림 넘기기용 시간
 var attack_t := 0.0            # 공격 그림을 보여 줄 남은 시간 (쏘기·박치기 직후)
@@ -100,6 +127,7 @@ static func _load_msheets() -> void:
 				var path := "res://art/sprites/monsters/%s/%s_%s.png" % [SPRITE_SET[kind], dir, act]
 				if ResourceLoader.exists(path):
 					msheets["%s/%s/%s" % [kind, dir, act]] = load(path)
+	msheets["spear"] = load("res://art/sprites/monsters/s2_dalmunjang_boss/spear_projectile.png")
 
 
 func setup(_main, _kind: String, room: int) -> void:
@@ -113,7 +141,16 @@ func setup(_main, _kind: String, room: int) -> void:
 	radius = s["radius"]
 	contact_dmg = s["dmg"]
 	ai_timer = randf_range(0.5, 1.5)
-	if kind == "elite":
+	if kind in BOSS_KINDS:
+		pass
+	elif main.stage >= 2:
+		max_hp *= 1.5   # 2장 몬스터는 체력 1.5배
+		hp = max_hp
+	if kind in THUNDER_KIN:
+		charged = 4.0   # 천둥 계열: 처음부터 대전 (불 한 방이면 과부하)
+	if kind == "s2_guard":
+		guard_dir = (main.player.position - position).normalized() if main.player.position != position else Vector2.LEFT
+	if kind in ELITE_KINDS:
 		shell = 3
 		trait_id = ELITE_TRAITS.keys()[randi() % ELITE_TRAITS.size()]
 		match trait_id:
@@ -128,7 +165,17 @@ func setup(_main, _kind: String, room: int) -> void:
 
 
 func is_big() -> bool:
-	return kind in BOSS_KINDS or kind == "elite"
+	return kind in BOSS_KINDS or kind in ELITE_KINDS
+
+
+# 해문장·달문장의 짝 (살아 있으면)
+func partner():
+	if not kind in ["sun_gen", "moon_gen"]:
+		return null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e != self and e.kind in ["sun_gen", "moon_gen"]:
+			return e
+	return null
 
 
 # 적이 주는 피해 (약화되면 줄어듦: 기본 20% + 짙은 향기)
@@ -163,6 +210,24 @@ func _process(delta: float) -> void:
 	bloom = max(bloom - delta, 0.0)
 	weak = max(weak - delta, 0.0)
 	confused = max(confused - delta, 0.0)
+	enrage_t = max(enrage_t - delta, 0.0)
+	evap_cd = max(evap_cd - delta, 0.0)
+	# 천둥 계열: 대전이 풀리면 3초 뒤 다시 대전
+	if kind in THUNDER_KIN and charged <= 0.0:
+		kin_t += delta
+		if kin_t >= 3.0:
+			kin_t = 0.0
+			charged = 4.0
+	elif kind in THUNDER_KIN and charged < 1.0:
+		charged = 4.0   # 시간이 지나 풀리지는 않음 (반응으로만 풀림)
+	# 달문장: 항상 젖어 있음 (감전으로 마르면 3초 뒤 다시 젖음)
+	if kind == "moon_gen" and wet <= 0.0:
+		kin_t += delta
+		if kin_t >= 3.0:
+			kin_t = 0.0
+			wet = 3.0
+	elif kind == "moon_gen" and wet < 1.0:
+		wet = 3.0
 	if chill > 0:
 		chill_t -= delta
 		if chill_t <= 0.0:
@@ -208,7 +273,9 @@ func _process(delta: float) -> void:
 	elif confused > 0.0 and stun <= 0.0 and not held:
 		_confused_ai(delta)
 	elif stun <= 0.0 and not staggered and not held and not player.dead and player.unseen <= 0.0:
-		var slow := 0.5 if wet > 0.0 or slowed > 0.0 else 1.0
+		var slow := 0.5 if (wet > 0.0 and kind != "moon_gen") or slowed > 0.0 else 1.0
+		if enraged:
+			slow *= 1.3   # 분노: 1.3배 빠름
 		match kind:
 			"slime":
 				_chase(player.position, speed * slow, delta)
@@ -224,10 +291,23 @@ func _process(delta: float) -> void:
 				_crow_ai(player, slow, delta)
 			"elite":
 				_brute_ai(player, slow, delta)
+
 			"boss_l":
 				_half_l_ai(player, slow, delta)
 			"boss_r":
 				_half_r_ai(player, slow, delta)
+			"s2_jol":
+				_half_l_ai(player, slow, delta)   # 뇌졸: 다가와서 박치기 돌진 (반쪽 박과 같은 몸통)
+			"s2_drum":
+				_drum_ai(player)
+			"s2_horse", "s2_elite":
+				_brute_ai(player, slow, delta)
+			"s2_guard":
+				_guard_ai(player, slow, delta)
+			"s2_boy":
+				_boy_ai(player, slow, delta)
+			"sun_gen", "moon_gen":
+				_general_ai(player, slow, delta)
 	if rooted > 0.0 and ai_state != "split":
 		position = before_ai   # 묶여 있으면 제자리 (공격은 함)
 
@@ -242,9 +322,9 @@ func _process(delta: float) -> void:
 
 	position = main.clamp_to_arena(position, radius)
 	var before_wall := position
-	if kind != "crow" and kind != "vinehand":   # 바람까마귀는 날아서 벽을 넘음, 넝쿨손은 제자리
+	if kind != "crow" and not kind in STATIONARY:   # 바람까마귀는 날아서 벽을 넘음, 넝쿨손·북 고수는 제자리
 		position = main.room_map.resolve(prev_pos, position, radius * 0.7)
-	elif kind == "vinehand":
+	elif kind in STATIONARY:
 		position = prev_pos
 	# 벽 쾅! 세게 밀려나다가 벽·소품에 부딪히면 추가 피해 + 큰 흔들림
 	if knock_vel.length() > 150.0 and before_wall.distance_to(position) > 0.5 and wall_slam_cd <= 0.0:
@@ -266,13 +346,15 @@ func _process(delta: float) -> void:
 	moved = position.distance_to(prev_pos) > 0.05
 	# 바라보는 방향: 돌진 중이면 돌진 방향, 아니면 주인공 쪽
 	var look: Vector2 = charge_dir if ai_state in ["windup", "charge"] and charge_dir != Vector2.ZERO else player.position - position
+	if kind == "s2_guard":
+		look = guard_dir   # 창졸은 방패가 향한 쪽을 봄
 	var sc: Vector2 = main.floor_dir_to_screen(look)
 	face_flip = sc.x > 0
 	face_back = sc.y < -0.15
 
 	# 몸통 박치기 피해 (대시 중인 주인공은 몸을 통과 → 안 맞음)
 	var to_me: Vector2 = position - player.position
-	var harmless: bool = held or ai_state == "split" or confused > 0.0 or player.unseen > 0.0 or kind == "vinehand"
+	var harmless: bool = held or ai_state == "split" or confused > 0.0 or player.unseen > 0.0 or kind in STATIONARY
 	if to_me.length() < radius + Player.RADIUS and player.dash_time <= 0.0 and not harmless:
 		player.take_damage(out_dmg(contact_dmg))
 		attack_t = 0.3   # 박치기 그림
@@ -323,11 +405,13 @@ func _brute_ai(player, slow: float, delta: float) -> void:
 			if ai_timer <= 0.0:
 				ai_state = "charge"
 				ai_timer = 0.45
+				charge_from = position
 		"charge":
 			position += charge_dir * 210.0 * slow * delta   # v0.6: 더 빠르고 날카로운 돌진
 			if ai_timer <= 0.0:
 				ai_state = "move"
 				ai_timer = 1.3
+				_charge_end()
 
 
 # ===== 보스: 대박 괴물 (v0.11) =====
@@ -367,6 +451,196 @@ func _boss_ai(player, slow: float, delta: float) -> void:
 			if ai_timer <= 0.0:
 				ai_state = "move"
 				ai_timer = 2.0
+
+
+# 돌진이 끝났을 때: 구름말은 지나간 자리에 전기 줄, 뇌해태는 앞으로 번개 3갈래
+func _charge_end() -> void:
+	if kind == "s2_horse" and position.distance_to(charge_from) > 10.0:
+		var z := EnemyZone.new()
+		z.setup(main, "spark", charge_from, {"b": position - charge_from, "life": 1.5, "dmg": out_dmg(8.0)})
+		main.add_entity(z)
+	elif kind == "s2_elite":
+		for i in 3:
+			var dir := charge_dir.rotated((i - 1) * 0.45)
+			var pr := Projectile.new()
+			pr.setup(main, position + dir * (radius + 2), dir * 120.0, out_dmg(12.0), "enemy", "")
+			pr.ecolor = Color("f2e060")
+			main.add_entity(pr)
+			main.spawn_effect("bolt", Vector2.ZERO, {"points": [position, position + dir * 30.0], "color": Color("f2e060")})
+		Sfx.play("zap")
+
+
+# ===== v0.12 2장 몬스터 =====
+# 천둥북 고수: 움직이지 않고 북을 쳐서 동그란 충격파를 보냄 (대시 무적으로 통과 가능)
+func _drum_ai(player) -> void:
+	match ai_state:
+		"move":
+			if ai_timer <= 0.0 and position.distance_to(player.position) < 170.0:
+				ai_state = "windup"
+				ai_timer = 0.8
+				anim_t = 0.0
+		"windup":
+			if ai_timer <= 0.0:
+				attack_t = 0.4
+				var z := EnemyZone.new()
+				z.setup(main, "wave", position, {"r": 82.0, "life": 0.75, "dmg": out_dmg(contact_dmg)})
+				main.add_entity(z)
+				main.shake(1.5)
+				Sfx.play("heavy")
+				ai_state = "move"
+				ai_timer = randf_range(2.6, 3.4)
+
+
+# 궁전 창졸: 방패를 든 쪽(guard_dir)이 천천히 주인공을 따라 돎. 가까우면 창으로 길게 찌름
+func _guard_ai(player, slow: float, delta: float) -> void:
+	var d: Vector2 = player.position - position
+	if stun <= 0.0 and ai_state != "attack":
+		var want := d.angle()
+		var cur := guard_dir.angle()
+		var turn := clampf(wrapf(want - cur, -PI, PI), -2.0 * delta, 2.0 * delta)   # 1초에 약 115도
+		guard_dir = Vector2.RIGHT.rotated(cur + turn)
+	match ai_state:
+		"move":
+			if d.length() > 40.0:
+				position += d.normalized() * speed * slow * delta
+			if d.length() < 70.0 and ai_timer <= 0.0:
+				ai_state = "windup"
+				ai_timer = 0.6
+				pattern_hit = false
+		"windup":
+			charge_dir = guard_dir
+			if ai_timer <= 0.0:
+				ai_state = "attack"
+				ai_timer = 0.3
+				attack_t = 0.3
+				Sfx.play("swing")
+		"attack":
+			# 창끝이 닿는 긴 네모 안이면 맞음
+			var along := d.dot(guard_dir)
+			var side := absf(d.dot(guard_dir.orthogonal()))
+			if not pattern_hit and along > 0.0 and along < 66.0 and side < 11.0 and player.dash_time <= 0.0:
+				pattern_hit = true
+				player.take_damage(out_dmg(contact_dmg))
+			if ai_timer <= 0.0:
+				ai_state = "move"
+				ai_timer = randf_range(1.4, 2.0)
+
+
+# 창졸 방패: 정면(방패 쪽 ±60도)에서 온 공격은 거의 막음. 기절·빙결 중엔 방패를 내림
+func _shield_blocks(from_dir: Vector2) -> bool:
+	if kind != "s2_guard" or stun > 0.0 or frozen > 0.0 or airborne > 0.0:
+		return false
+	return from_dir != Vector2.ZERO and from_dir.normalized().dot(guard_dir) > 0.5
+
+
+# 뇌고 동자: 주인공에게서 도망 다니다가 동료에게 번개 껍질을 씌움
+func _boy_ai(player, slow: float, delta: float) -> void:
+	var d: Vector2 = player.position - position
+	match ai_state:
+		"move":
+			if d.length() < 130.0:
+				position -= d.normalized() * speed * slow * delta
+			else:
+				position += d.normalized().orthogonal() * speed * 0.4 * slow * delta
+			if ai_timer <= 0.0:
+				ai_state = "windup"   # 그림은 cast
+				ai_timer = 0.6
+				anim_t = 0.0
+		"windup":
+			if ai_timer <= 0.0:
+				var best = null
+				for e in get_tree().get_nodes_in_group("enemies"):
+					if e != self and e.barrier <= 0.0 and e.kind != "s2_boy" and position.distance_to(e.position) < 160.0:
+						if best == null or position.distance_to(e.position) < position.distance_to(best.position):
+							best = e
+				if best != null:
+					best.barrier = 14.0 * (1.0 + 0.15 * (main.room - 1))
+					main.spawn_effect("bolt", Vector2.ZERO, {"points": [position, best.position], "color": Color("f2e060")})
+					main.spawn_effect("ring", best.position, {"radius": best.radius + 6.0, "color": Color("f2e060")})
+					Sfx.play("zap")
+				attack_t = 0.4
+				ai_state = "move"
+				ai_timer = randf_range(3.5, 4.5)
+
+
+# 해문장·달문장: 다가와서 큰 공격 (예고 → 공격 → 잠깐 쉼)
+#   해문장: 내려베기(앞쪽 원) / 불칼(앞으로 긴 불길 바닥)
+#   달문장: 긴 찌르기(앞쪽 긴 네모) / 얼음 창 던지기(떨어진 곳 얼음 바닥 = 느려짐)
+func _general_ai(player, slow: float, delta: float) -> void:
+	var d: Vector2 = player.position - position
+	var wind := 0.55 if enraged else 0.75
+	match ai_state:
+		"move":
+			if d.length() > 44.0:
+				_chase(player.position, speed * slow, delta)
+			if ai_timer <= 0.0:
+				var near := d.length() < (80.0 if kind == "sun_gen" else 95.0)
+				boss_pattern = 0 if near and randf() < 0.65 else 1
+				ai_state = "windup"
+				ai_timer = wind
+				anim_t = 0.0
+				charge_dir = d.normalized()
+				pattern_hit = false
+		"windup":
+			if ai_timer > 0.25:
+				charge_dir = d.normalized()   # 마지막 0.25초는 방향 고정 (피할 틈)
+			if ai_timer <= 0.0:
+				ai_state = "attack"
+				ai_timer = 0.45
+				attack_t = 0.45
+				_general_strike(player)
+		"attack":
+			if ai_timer <= 0.0:
+				ai_state = "move"
+				ai_timer = randf_range(0.9, 1.4) * (0.7 if enraged else 1.0)
+
+
+func _general_strike(player) -> void:
+	var d: Vector2 = player.position - position
+	if kind == "sun_gen":
+		if boss_pattern == 0:
+			# 내려베기: 앞쪽 원 안
+			var c := position + charge_dir * 28.0
+			main.spawn_effect("burst", c, {"radius": 40.0, "color": Color("ff8a3a")})
+			main.shake(4.0)
+			Sfx.play("heavy")
+			if player.position.distance_to(c) < 40.0 + Player.RADIUS and player.dash_time <= 0.0:
+				player.take_damage(out_dmg(contact_dmg))
+		else:
+			# 불칼: 앞으로 불길 바닥 5개
+			for i in 5:
+				var z := EnemyZone.new()
+				z.setup(main, "fire", main.clamp_to_arena(position + charge_dir * (30.0 + i * 26.0), 8.0), {"r": 15.0, "life": 3.0, "delay": i * 0.06, "dmg": out_dmg(9.0)})
+				main.add_entity(z)
+			Sfx.play("boom")
+	else:
+		if boss_pattern == 0:
+			# 긴 찌르기
+			var along := d.dot(charge_dir)
+			var side := absf(d.dot(charge_dir.orthogonal()))
+			main.spawn_effect("bolt", Vector2.ZERO, {"points": [position, position + charge_dir * 86.0], "color": Color("a8d0e8")})
+			Sfx.play("swing")
+			if along > 0.0 and along < 86.0 and side < 12.0 and player.dash_time <= 0.0:
+				player.take_damage(out_dmg(contact_dmg))
+		else:
+			# 얼음 창 던지기 (멈춘 곳에 얼음 바닥)
+			var pr := Projectile.new()
+			pr.setup(main, position + charge_dir * (radius + 4.0), charge_dir * 150.0, out_dmg(12.0), "enemy", "")
+			pr.tex = msheets.get("spear")
+			pr.land_zone = "ice"
+			pr.life = 1.6
+			main.add_entity(pr)
+			Sfx.play("shoot")
+
+
+# 짝이 쓰러지면 분노 (더 빨라지고 쉬는 시간이 짧아짐)
+func enrage() -> void:
+	if enraged:
+		return
+	enraged = true
+	enrage_t = 1.0
+	main.spawn_effect("ring", position, {"radius": radius + 16.0, "color": Color("ff6040")})
+	main.shake(5.0)
 
 
 # 쪼개지는 중 (무적). 그림이 끝나면 반쪽 박 둘이 튀어나옴
@@ -499,11 +773,36 @@ func _shoot(dir: Vector2, spd: float) -> void:
 func take_hit(dmg: float, element: String, knock: Vector2, show_text: bool = true, crit: bool = false) -> void:
 	if hp <= 0.0 or ai_state == "split":
 		return
+	# v0.12 창졸 방패: 정면에서 온 공격은 85% 막음 (원소 상태는 걸림 → 감전 기절로 방패를 내리게)
+	var from_dir: Vector2 = -knock if knock.length() > 0.0 else main.player.position - position
+	var blocked := _shield_blocks(from_dir)
 	var reaction := ""
 	if element != "":
 		var result := _apply_element(element, dmg)
 		dmg = result[0]
 		reaction = result[1]
+	if element == "lightning" and kind in THUNDER_KIN:
+		dmg *= 0.5   # 천둥 계열은 번개가 덜 아픔
+	if blocked:
+		dmg *= 0.15
+		knock = Vector2.ZERO
+		main.spawn_effect("text", position, {"lift": 18.0, "text": "막음", "color": Color("c8c0b0")})
+		main.spawn_effect("spark", position + guard_dir * 8.0, {"color": Color("e8e0d0")})
+	# 해·달 짝이 가까이 붙어 있으면 일월 방패: 받는 피해 절반
+	var pt = partner()
+	if pt != null and pt.position.distance_to(position) < 85.0:
+		dmg *= 0.5
+	# 뇌고 동자의 번개 껍질: 피해를 먼저 막음 (원소 반응은 껍질을 3배로 깎음)
+	if barrier > 0.0:
+		var cut := dmg * (3.0 if reaction != "" else 1.0)
+		barrier -= cut
+		if barrier > 0.0:
+			main.spawn_effect("spark", position, {"color": Color("f2e060")})
+			flash = 0.06
+			return
+		dmg = -barrier / (3.0 if reaction != "" else 1.0)
+		barrier = 0.0
+		main.spawn_effect("text", position, {"lift": 18.0, "text": "껍질 깨짐", "color": Color("f2e060")})
 	if frozen > 0.0:
 		dmg *= 1.2   # 빙결 중엔 더 아픔
 	# 엘리트 껍질: 깨지기 전엔 피해 30% 줄어듦. 원소 반응 3번이면 깨지고 2초 기절
@@ -608,7 +907,7 @@ func _apply_element(el: String, dmg: float) -> Array:
 				reaction = "과부하"
 				charged = 0.0
 				main.overload_explosion(position, self)
-			else:
+			elif kind != "sun_gen":   # 해문장은 화상이 안 걸림
 				burn = 3.0
 		"lightning":
 			if mark_t > 0.0:
@@ -634,7 +933,11 @@ func _apply_element(el: String, dmg: float) -> Array:
 			else:
 				charged = 3.0
 		"water":
-			if burn > 0.0:
+			if kind == "sun_gen" and evap_cd <= 0.0:
+				reaction = "증발"   # 해문장: 물을 맞으면 언제나 증발 (1.5초마다)
+				dmg += 15.0
+				evap_cd = 1.5
+			elif burn > 0.0:
 				reaction = "증발"
 				dmg += 15.0
 				burn = 0.0
@@ -711,7 +1014,7 @@ func die() -> void:
 	# 엽전 떨어뜨림 (보스·엘리트는 많이)
 	if kind in BOSS_KINDS:
 		main.drop_coins(position, 12)
-	elif kind == "elite":
+	elif kind in ELITE_KINDS:
 		main.drop_coins(position, 15)
 	elif randf() < 0.45:
 		main.drop_coins(position, randi_range(1, 2))
@@ -762,8 +1065,28 @@ func _action() -> String:
 		if attack_t > 0.0:
 			return "seed_attack"
 		return "walk" if moved else "idle"
+	if kind in ["sun_gen", "moon_gen"]:
+		if enrage_t > 0.0:
+			return "enraged"
+		if flash > 0.0:
+			return "hit"
+		if ai_state == "windup":
+			return "windup"
+		if ai_state == "attack":
+			return "attack" if boss_pattern == 0 else ("fire" if kind == "sun_gen" else "throw")
+		return "walk"
+	if kind == "s2_guard" and (stun > 0.0 or frozen > 0.0):
+		return "shield"   # 방패를 내린 모습 (지금 때리면 다 들어감)
 	if flash > 0.0 or stagger > 0.0:
 		return "hit"
+	if kind in ["s2_horse", "s2_elite"] and ai_state == "charge":
+		return "charge"
+	if kind == "s2_boy":
+		return "cast" if ai_state == "windup" or attack_t > 0.0 else "run"
+	if kind == "s2_guard" and ai_state == "attack":
+		return "attack"
+	if kind == "s2_jol" and ai_state == "charge":
+		return "attack"
 	if kind == "brute" and ai_state == "charge":
 		return "roll"
 	if ai_state == "charge" and kind in ["elite", "crow", "boss_l"]:
@@ -802,8 +1125,13 @@ func _draw_sheet(shake: Vector2, f: float, tint: Color, lift: float) -> void:
 		fr = 0   # 얼어서 멈춤
 	if face_flip:
 		draw_set_transform_matrix(main.counter * Transform2D(0.0, Vector2(1.0 + squash * 0.3, 1.0 - squash * 0.3), 0.0, Vector2(0, radius * 0.9 * squash * 0.3)) * Transform2D(0, Vector2(-1, 1), 0, Vector2.ZERO))
+	if kind in ["sun_gen", "moon_gen"] and act in ["attack", "fire", "throw"]:
+		fr = mini(int((0.45 - attack_t) / 0.45 * frames), frames - 1)
+	elif act == "cast":
+		fr = int(anim_t * 6.0) % frames
 	var c := Color(tint.r * (1.0 + f), tint.g * (1.0 + f), tint.b * (1.0 + f), tint.a)
-	draw_texture_rect_region(tex, Rect2(Vector2(-cell / 2.0, -feet - drop_h - lift) + shake, Vector2(cell, cell)), Rect2(fr * cell, 0, cell, cell), c)
+	var ox: float = X_OFFSET.get(kind, 0.0)
+	draw_texture_rect_region(tex, Rect2(Vector2(-cell / 2.0 + ox, -feet - drop_h - lift) + shake, Vector2(cell, cell)), Rect2(fr * cell, 0, cell, cell), c)
 
 
 func _draw() -> void:
@@ -819,6 +1147,35 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([side, charge_dir * length + side, charge_dir * length - side, -side]), Color(1, 0.2, 0.2, 0.25 * a))
 	if kind == "vinehand" and ai_state == "windup":
 		draw_arc(Vector2.ZERO, 46.0, 0, TAU, 32, Color(1, 0.3, 0.2, 0.5), 1.5)
+	if ai_state == "windup" and kind in ["s2_horse", "s2_elite"]:
+		var a2 := clampf(1.0 - ai_timer / 0.6, 0.2, 1.0)
+		var side2 := charge_dir.orthogonal() * radius * 0.8
+		draw_colored_polygon(PackedVector2Array([side2, charge_dir * 120.0 + side2, charge_dir * 120.0 - side2, -side2]), Color(1, 0.2, 0.2, 0.25 * a2))
+	if kind == "s2_drum" and ai_state == "windup":
+		draw_arc(Vector2.ZERO, 82.0 * (1.0 - ai_timer / 0.8 * 0.6), 0, TAU, 40, Color(1, 0.3, 0.2, 0.45), 1.5)
+	if kind == "s2_guard" and ai_state == "windup":
+		var sd := guard_dir.orthogonal() * 10.0
+		draw_colored_polygon(PackedVector2Array([sd, guard_dir * 66.0 + sd, guard_dir * 66.0 - sd, -sd]), Color(1, 0.2, 0.2, 0.28))
+	if kind == "s2_guard" and stun <= 0.0 and frozen <= 0.0:
+		draw_arc(Vector2.ZERO, radius + 5.0, guard_dir.angle() - 1.0, guard_dir.angle() + 1.0, 10, Color(0.85, 0.8, 0.7, 0.45), 2.0)   # 방패가 막는 쪽
+	if kind in ["sun_gen", "moon_gen"] and ai_state == "windup":
+		var a3 := clampf(1.0 - ai_timer / 0.75, 0.25, 1.0)
+		if kind == "sun_gen" and boss_pattern == 0:
+			draw_circle(charge_dir * 28.0, 40.0, Color(1, 0.2, 0.2, 0.22 * a3))
+		elif kind == "sun_gen":
+			var s3 := charge_dir.orthogonal() * 15.0
+			draw_colored_polygon(PackedVector2Array([s3 + charge_dir * 16.0, charge_dir * 160.0 + s3, charge_dir * 160.0 - s3, -s3 + charge_dir * 16.0]), Color(1, 0.35, 0.1, 0.22 * a3))
+		elif boss_pattern == 0:
+			var s4 := charge_dir.orthogonal() * 12.0
+			draw_colored_polygon(PackedVector2Array([s4, charge_dir * 86.0 + s4, charge_dir * 86.0 - s4, -s4]), Color(1, 0.2, 0.2, 0.25 * a3))
+		else:
+			draw_line(Vector2.ZERO, charge_dir * 200.0, Color(1, 0.3, 0.3, 0.45 * a3), 1.5)
+	# 해·달 짝이 가까이 있으면 금빛 줄 (일월 방패: 서로 피해 절반)
+	var pt = partner()
+	if pt != null and kind == "sun_gen" and pt.position.distance_to(position) < 85.0:
+		draw_line(Vector2.ZERO, pt.position - position, Color(1.0, 0.85, 0.4, 0.5 + 0.2 * sin(anim_t * 8.0)), 2.0)
+	if barrier > 0.0:
+		draw_arc(Vector2.ZERO, radius + 4.0, 0, TAU, 24, Color(0.95, 0.88, 0.38, 0.7 + 0.3 * sin(anim_t * 10.0)), 1.5)
 	var squash_t := Transform2D(0.0, Vector2(1.0 + sq, 1.0 - sq), 0.0, Vector2(0, radius * 0.9 * sq))
 	draw_set_transform_matrix(up * squash_t)
 	var shake := Vector2.ZERO
@@ -858,8 +1215,8 @@ func _draw() -> void:
 	if stun > 0.0:
 		draw_string(GameData.small_font, Vector2(-5, top - 6), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ffe14d"))
 	# 엘리트: 이름 + 껍질 칸 + 체력바
-	if kind == "elite":
-		var nm: String = "%s 가시박 왕" % ELITE_TRAITS[trait_id]
+	if kind in ELITE_KINDS:
+		var nm: String = "%s %s" % [ELITE_TRAITS[trait_id], ELITE_NAMES[kind]]
 		var w := GameData.small_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
 		draw_string(GameData.small_font, Vector2(-w / 2, top - 14), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("ffb070"))
 		draw_rect(Rect2(-20, top - 10, 40, 3), Color("301018"))

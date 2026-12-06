@@ -12,6 +12,7 @@ var reward: Dictionary = {}    # {"type": "element", "el": "fire"} 같은 모양
 var t := 0.0
 var used := false
 var masked := false   # 마고할미 저주: 보상 그림을 숨기고 "?" 로 보여 줌
+var palace := false   # v0.12 2장: 벽에 그려진 문루가 문 역할 → 홍살문 그림 없이 아이콘만
 
 
 func setup(_main, pos: Vector2, _reward: Dictionary) -> void:
@@ -37,9 +38,12 @@ func _draw() -> void:
 	# 바닥에 빛나는 문턱
 	draw_circle(Vector2.ZERO, 14.0, Color(1, 0.85, 0.5, 0.12 + 0.06 * sin(t * 4.0)))
 	draw_set_transform_matrix(main.counter)
-	var g: Texture2D = RoomMap.tex["prop6"]
-	draw_texture(g, Vector2(-g.get_width() / 2.0, 10 - g.get_height()))
 	var bob := sin(t * 3.0) * 2.0
+	if palace:
+		bob -= 30.0   # 문루 지붕 위로 아이콘을 올림
+	else:
+		var g: Texture2D = RoomMap.tex["prop6"]
+		draw_texture(g, Vector2(-g.get_width() / 2.0, 10 - g.get_height()))
 	var label := Icons.reward_name(reward)
 	if masked:
 		label = "???"
