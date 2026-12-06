@@ -19,8 +19,8 @@
 - 그래서 AI가 그릴 것은 "원소 문양 + 스킬 가운데 그림 + 궁극기"뿐입니다.
 
 ## 2. 아이콘용 팔레트 (확정 2026-12-06)
-공용 30색에 아이콘·이펙트 전용 원소 색 6개를 더한 **36색**을 씁니다. 캐릭터·맵에는 원래 30색만 씁니다.
-- 파일: `eclipse36_icons_palette.png` (AI 요청 때 첨부), `eclipse36_icons.hex` (변환용)
+공용 30색에 아이콘·이펙트 전용 원소 색 6개를 더한 **38색**을 씁니다 (2026-12-06 바람 연초록 b8e0cc, 꽃 연분홍 f0c0d0 추가). 캐릭터·맵에는 원래 30색만 씁니다.
+- 파일: `eclipse38_palette.png` (AI 요청 때 첨부), `eclipse38.hex` (변환용). 예전 36색 파일은 참고용으로 남김
 - 추가 색: 물 진함 #2f6fb0, 물 밝음 #5aa0d8, 얼음 #a8d0e8, 번개 #f2e060, 바람 #6fb8a0, 꽃 #d87aa0
 
 ## 3. 공통 요청 문구 (모든 아이콘 요청 끝에 붙이기)
@@ -32,7 +32,7 @@
 - Same light direction (top-left) for every icon. 1-pixel outline in #0d0a10.
 - Readable at 1x on a dark screen: one strong silhouette, at most 6 colors per icon.
 [STYLE]
-- Strict pixel art. Use ONLY the colors in the attached 36-color palette image; no other colors.
+- Strict pixel art. Use ONLY the colors in the attached 38-color palette image; no other colors.
 - Dark night mood. Shading in 2-3 hard steps, never smooth gradients. No anti-aliasing, blur, glow halos or noise.
 - The two moon-violets (#4a3a5e, #6e5a86) are reserved for the hero; do not use them.
 ```
