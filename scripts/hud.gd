@@ -36,8 +36,9 @@ func _ready() -> void:
 
 	message_label = Label.new()
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	message_label.position = Vector2(0, 52)
+	message_label.position = Vector2(0, 54)
 	message_label.size = Vector2(780, 20)
+	message_label.add_theme_font_size_override("font_size", 12)
 	message_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	message_label.add_theme_constant_override("outline_size", 3)
 	add_child(message_label)
@@ -55,7 +56,7 @@ var fs_button: Button
 func _build_fullscreen_button() -> void:
 	fs_button = Button.new()
 	fs_button.add_theme_font_size_override("font_size", 9)
-	fs_button.position = Vector2(722, 44)
+	fs_button.position = Vector2(728, 26)
 	fs_button.focus_mode = Control.FOCUS_NONE
 	fs_button.pressed.connect(toggle_fullscreen)
 	add_child(fs_button)
@@ -92,43 +93,61 @@ func show_message(text: String, color: Color = Color.WHITE, time: float = 2.0) -
 func _on_draw() -> void:
 	var p = main.player
 	var c := draw_layer
+	_draw_message_banner(c)
 	if main.state == "hub":
-		return   # 준비 화면에서는 전투 정보를 숨김
-	# 체력바
-	c.draw_rect(Rect2(6, 5, 104, 10), Color("1a1020"))
-	c.draw_rect(Rect2(8, 7, 100 * p.hp / p.max_hp, 6), Color("e04050"))
-	c.draw_string(GameData.small_font, Vector2(112, 14), "%d/%d" % [int(p.hp), int(p.max_hp)], HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
-	# 방 번호 / 영혼석
-	c.draw_string(GameData.font, Vector2(360, 15), ("보스 방" if main.room >= main.MAX_ROOMS else "방 %d / %d" % [max(main.room, 1), main.MAX_ROOMS - 1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
-	c.draw_string(GameData.small_font, Vector2(700, 14), "영혼석 %d" % GameData.soul_gems, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("b9a0ff"))
-
-	# 대시 횟수 (작은 칸 2개)
+		if npc_open == "":
+			_draw_village_hud(c)
+		return   # 마을에서는 전투 정보를 숨김
+	var sf: Font = GameData.small_font
+	# --- 왼쪽 위: 체력 판 (체력바 + 대시 칸 + 목숨) ---
+	_panel(c, Rect2(4, 4, 172, 31))
+	var hp_ratio := clampf(p.hp / p.max_hp, 0.0, 1.0)
+	c.draw_rect(Rect2(10, 9, 122, 10), Color("1a0c14"))
+	c.draw_rect(Rect2(11, 10, 120 * hp_ratio, 8), Color("b83048"))
+	c.draw_rect(Rect2(11, 10, 120 * hp_ratio, 2), Color("e8687a"))   # 윗줄 반짝임
+	c.draw_string(sf, Vector2(137, 18), "%d/%d" % [int(p.hp), int(p.max_hp)], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("f0d8d8"))
+	var x := 10.0
 	for i in p.dash_max():
-		c.draw_rect(Rect2(172 + i * 9, 7, 7, 6), Color("9fd8ff") if i < p.dash_charges else Color("2a3040"))
-	# 목숨 (하트) / 엽전
-	for i in p.lives:
-		c.draw_rect(Rect2(8 + i * 9, 18, 7, 6), Color("ffd0e0"))
-	c.draw_string(GameData.small_font, Vector2(610, 14), "엽전 %d" % main.coins, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("e8b83a"))
-	# 가진 원소 강화 목록 (체력바 아래, 원소 색)
-	var by := 38.0
+		c.draw_rect(Rect2(x, 24, 8, 5), Color("9fd8ff") if i < p.dash_charges else Color("2a3040"))
+		x += 10.0
+	x += 4.0
+	for i in p.lives:   # 목숨 = 작은 하트
+		_heart(c, Vector2(x + 4, 27), Color("ffb0c8"))
+		x += 10.0
+	if p.shield > 0:
+		c.draw_string(sf, Vector2(x + 2, 30), "물 장막 %d" % p.shield, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("a8d0ff"))
+	# --- 가운데 위: 몇 장 · 몇 번째 방 ---
+	var room_txt: String = "보스 방" if main.room >= main.MAX_ROOMS else "방 %d / %d" % [max(main.room, 1), main.MAX_ROOMS - 1]
+	if main.elite_room:
+		room_txt += " · 엘리트"
+	var plaque := "%d장  %s" % [main.stage, room_txt]
+	var pw := GameData.font.get_string_size(plaque, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	_panel(c, Rect2(390 - pw / 2 - 12, 4, pw + 24, 18))
+	c.draw_string(GameData.font, Vector2(390 - pw / 2, 17), plaque, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("f0e0c0"))
+	# --- 오른쪽 위: 엽전 · 영혼석 ---
+	_currency_chips(c, [["coin", main.coins], ["gem", GameData.soul_gems]])
+	# --- 왼쪽: 가진 축복 목록 (반투명 판 위) ---
+	var rows: int = p.boons.size() + main.curses.size()
+	if rows > 0:
+		_panel(c, Rect2(4, 39, 150, rows * 11 + 5), 0.45)
+	var by := 49.0
 	for id in p.boons.keys():
 		var b: Dictionary = GameData.BOONS[id]
 		var col: Color = GameData.ELEMENTS[b["el"]]["color"]
 		var bt := Icons.boon_tex(id)
 		if bt != null:
-			c.draw_texture_rect(bt, Rect2(5, by - 10, 12, 12), false)   # 축복 그림 작게
+			c.draw_texture_rect(bt, Rect2(7, by - 10, 12, 12), false)   # 축복 그림 작게
 		else:
-			c.draw_rect(Rect2(8, by - 7, 6, 6), col)
-		c.draw_string(GameData.small_font, Vector2(19, by), "%s Lv%d" % [b["name"], p.boons[id]], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col.lightened(0.2))
-		by += 11.0
-	if p.shield > 0:
-		c.draw_string(GameData.small_font, Vector2(8, by), "물 장막 %d" % p.shield, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("c8d8ff"))
+			c.draw_rect(Rect2(9, by - 7, 6, 6), col)
+		c.draw_string(sf, Vector2(21, by), b["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col.lightened(0.25))
+		for k in 5:   # 레벨 = 점 5개
+			c.draw_rect(Rect2(122 + k * 6, by - 5, 4, 3), col if k < p.boons[id] else Color(1, 1, 1, 0.12))
 		by += 11.0
 	# 마고할미 저주 (보라색)
 	for cid in main.curses.keys():
 		var left: int = main.curses[cid]
 		var txt := "저주: %s" % MagoData.CURSES[cid]["name"] + ("" if left < 0 else " (방 %d)" % left)
-		c.draw_string(GameData.small_font, Vector2(8, by), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("b090d0"))
+		c.draw_string(sf, Vector2(9, by), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("c0a0e0"))
 		by += 11.0
 
 	# 스킬 칸 (화면 아래 왼쪽): Q 평타 스킬 / E 발사 스킬 / R 궁극기
@@ -173,9 +192,91 @@ func _on_draw() -> void:
 		c.draw_string(GameData.small_font, Vector2(340, 324), "대박 괴물 — 반쪽 둘", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ff8090"))
 		for i in bosses.size():
 			var b = bosses[i]
-			var x := 290.0 + (0.0 if b.kind == "boss_l" else 104.0)
-			c.draw_rect(Rect2(x, 328, 96, 7), Color("1a1020"))
-			c.draw_rect(Rect2(x + 1, 329, 94 * b.hp / b.max_hp, 5), Color("b03060"))
+			var bx := 290.0 + (0.0 if b.kind == "boss_l" else 104.0)
+			c.draw_rect(Rect2(bx, 328, 96, 7), Color("1a1020"))
+			c.draw_rect(Rect2(bx + 1, 329, 94 * b.hp / b.max_hp, 5), Color("b03060"))
+
+
+
+# ---------- v0.11.2 화면 꾸미기 도우미 ----------
+# 반투명 어두운 판 + 금빛 테두리 한 줄 (모든 상태 판이 같은 모양)
+func _panel(c: Control, r: Rect2, alpha: float = 0.72) -> void:
+	c.draw_rect(r, Color(0.06, 0.04, 0.08, alpha))
+	c.draw_rect(r, Color(0.55, 0.42, 0.24, alpha * 0.9), false, 1.0)
+
+
+func _heart(c: Control, at: Vector2, col: Color) -> void:
+	c.draw_circle(at + Vector2(-2, -1), 2.2, col)
+	c.draw_circle(at + Vector2(2, -1), 2.2, col)
+	c.draw_colored_polygon(PackedVector2Array([at + Vector2(-4.2, -0.5), at + Vector2(4.2, -0.5), at + Vector2(0, 4)]), col)
+
+
+# 재화 아이콘 (엽전 = 구멍 뚫린 동전, 영혼석 = 보라 마름모, 박씨 = 연두 씨앗, 신물 = 금 조각)
+func _money_icon(c: Control, kind: String, at: Vector2) -> void:
+	match kind:
+		"coin":
+			c.draw_circle(at, 4.0, Color("e8b83a"))
+			c.draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), Color("3a2a10"))
+		"gem":
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -4), at + Vector2(4, 0), at + Vector2(0, 4), at + Vector2(-4, 0)]), Color("b9a0ff"))
+		"seed":
+			c.draw_circle(at, 3.2, Color("c8e070"))
+			c.draw_rect(Rect2(at + Vector2(-0.5, -5), Vector2(1, 2)), Color("7a9a40"))
+		"shard":
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-3, 3), at + Vector2(0, -4), at + Vector2(3, 2)]), Color("ffd25a"))
+
+
+const MONEY_COLS := {"coin": Color("e8c060"), "gem": Color("c8b8ff"), "seed": Color("d0e890"), "shard": Color("ffe090")}
+
+# 오른쪽 위 재화 칩들: [[종류, 값], ...]
+func _currency_chips(c: Control, items: Array) -> void:
+	var sf: Font = GameData.small_font
+	var w := 0.0
+	for it in items:
+		w += 14.0 + sf.get_string_size(str(it[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 10.0
+	var x := 776.0 - w - 6.0
+	_panel(c, Rect2(x - 4, 4, w + 8, 18))
+	for it in items:
+		_money_icon(c, it[0], Vector2(x + 6, 13))
+		var t := str(it[1])
+		c.draw_string(sf, Vector2(x + 14, 17), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, MONEY_COLS[it[0]])
+		x += 14.0 + sf.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 10.0
+
+
+# 알림 글 뒤에 깔리는 띠 (가운데가 진하고 양 끝이 흐려짐)
+func _draw_message_banner(c: Control) -> void:
+	var a: float = message_label.modulate.a
+	if a <= 0.01 or message_label.text == "":
+		return
+	var w := GameData.font.get_string_size(message_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 60.0
+	var x0 := 390.0 - w / 2.0
+	var y0 := message_label.position.y - 3.0
+	var h := 22.0
+	var steps := 12
+	for i in steps:
+		var t := float(i) / steps
+		var edge := minf(t, 1.0 - t) * 2.0   # 0 (끝) → 1 (가운데)
+		c.draw_rect(Rect2(x0 + w * t, y0, w / steps + 1.0, h), Color(0.05, 0.03, 0.07, 0.8 * a * clampf(edge * 2.5, 0.0, 1.0)))
+	c.draw_line(Vector2(390 - w * 0.35, y0), Vector2(390 + w * 0.35, y0), Color(0.75, 0.58, 0.3, 0.6 * a), 1.0)
+	c.draw_line(Vector2(390 - w * 0.35, y0 + h), Vector2(390 + w * 0.35, y0 + h), Color(0.75, 0.58, 0.3, 0.6 * a), 1.0)
+
+
+# 마을 화면: 왼쪽 위 = 마을 이름 + 영구 재화, 아래 가운데 = 지금 할 일
+func _draw_village_hud(c: Control) -> void:
+	var sf: Font = GameData.small_font
+	_panel(c, Rect2(4, 4, 124, 18))
+	c.draw_string(GameData.font, Vector2(12, 17), "시작 마을", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("f0e0c0"))
+	c.draw_string(sf, Vector2(70, 17), "%d번째 출발" % (GameData.runs + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("a89880"))
+	_currency_chips(c, [["seed", GameData.baksi], ["shard", GameData.relic_shards], ["gem", GameData.soul_gems]])
+	# 할 일 띠
+	var goal := "박씨 덩굴을 타고 1장으로"
+	var sub := "ㄷ자 길 끝 · 마을 사람에게 다가가 [공격]으로 말 걸기"
+	var gw := maxf(GameData.font.get_string_size(goal, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 40.0, sf.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x) + 28.0
+	var r := Rect2(390 - gw / 2, 322, gw, 32)
+	_panel(c, r)
+	c.draw_string(sf, Vector2(r.position.x + 12, 336), "목표", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("ffe14d"))
+	c.draw_string(GameData.font, Vector2(r.position.x + 40, 337), goal, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("f0e8d0"))
+	c.draw_string(sf, Vector2(r.position.x + 40, 349), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("a89880"))
 
 
 # ---------- 보상 고르기 창 ----------
@@ -279,24 +380,39 @@ func hide_end() -> void:
 var npc_open := ""          # 지금 대화 중인 사람 번호 ("" = 대화 안 함)
 var npc_line := ""
 var village_hint: Label
+var npc_face: Control
+var npc_text: Label
+var type_tween: Tween
 var ver_button: Button
 
 
 func _build_hub_panel() -> void:
+	# v0.11.2 대화창: 화면 아래에 붙은 넓은 창 = 왼쪽 얼굴 그림 + 이름표 + 대사(한 글자씩) + 할 수 있는 일 + 버튼
 	hub_panel = PanelContainer.new()
-	hub_panel.position = Vector2(150, 110)
-	hub_panel.size = Vector2(480, 240)
+	hub_panel.position = Vector2(16, 230)
+	hub_panel.size = Vector2(748, 0)
 	hub_panel.visible = false
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.07, 0.05, 0.09, 0.93)
+	bg.bg_color = Color(0.06, 0.04, 0.08, 0.95)
 	bg.border_color = Color("8a6a3a")
 	bg.set_border_width_all(1)
+	bg.border_width_top = 2
+	bg.set_corner_radius_all(3)
 	bg.set_content_margin_all(8)
 	hub_panel.add_theme_stylebox_override("panel", bg)
 	add_child(hub_panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	hub_panel.add_child(row)
+	npc_face = Control.new()
+	npc_face.custom_minimum_size = Vector2(72, 72)
+	npc_face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	npc_face.draw.connect(_draw_npc_face)
+	row.add_child(npc_face)
 	hub_box = VBoxContainer.new()
-	hub_box.add_theme_constant_override("separation", 2)
-	hub_panel.add_child(hub_box)
+	hub_box.add_theme_constant_override("separation", 3)
+	hub_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(hub_box)
 	village_hint = Label.new()
 	village_hint.position = Vector2(0, 342)
 	village_hint.size = Vector2(740, 14)
@@ -330,7 +446,7 @@ func show_hub() -> void:
 	hub_panel.visible = false
 	npc_open = ""
 	village_hint.text = "시작 마을 · 박씨 %d · 신물 조각 %d · 영혼석 %d   —   사람들에게 말을 걸어 보세요. ㄷ자 길 끝의 박씨 덩굴을 타고 오르면 출발!" % [GameData.baksi, GameData.relic_shards, GameData.soul_gems]
-	village_hint.visible = true
+	village_hint.visible = false   # v0.11.2: 할 일은 아래 가운데 띠로 그림 (_draw_village_hud)
 	ver_button.visible = true
 
 
@@ -354,13 +470,38 @@ func _rebuild_npc() -> void:
 		hub_box.remove_child(child)
 		child.queue_free()
 	var info: Dictionary = VillageData.NPCS[npc_open]
-	_hub_label("%s  ·  %s" % [info["name"], info["role"]], 12, info["color"].lightened(0.3))
-	var l := Label.new()
-	l.text = npc_line
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(460, 0)
-	l.add_theme_font_size_override("font_size", 11)
-	hub_box.add_child(l)
+	# 이름표: 이름(사람 색) + 하는 일(작게)
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	hub_box.add_child(name_row)
+	var nm := Label.new()
+	nm.text = info["name"]
+	nm.add_theme_font_size_override("font_size", 13)
+	nm.add_theme_color_override("font_color", info["color"].lightened(0.35))
+	name_row.add_child(nm)
+	var role := Label.new()
+	role.text = info["role"]
+	role.add_theme_font_size_override("font_size", 9)
+	role.add_theme_color_override("font_color", Color("a89880"))
+	role.size_flags_vertical = Control.SIZE_SHRINK_END
+	name_row.add_child(role)
+	# 대사: 한 글자씩 나타남 (더 이야기하기를 누르면 바로 끝까지)
+	npc_text = Label.new()
+	npc_text.text = npc_line
+	npc_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	npc_text.custom_minimum_size = Vector2(620, 30)
+	npc_text.add_theme_font_size_override("font_size", 12)
+	npc_text.add_theme_color_override("font_color", Color("f0e8d8"))
+	npc_text.visible_ratio = 0.0
+	hub_box.add_child(npc_text)
+	if type_tween != null:
+		type_tween.kill()
+	type_tween = create_tween()
+	type_tween.tween_property(npc_text, "visible_ratio", 1.0, clampf(npc_line.length() * 0.025, 0.2, 1.6))
+	var sep := HSeparator.new()
+	sep.add_theme_constant_override("separation", 4)
+	if info["shop"].size() > 0:
+		hub_box.add_child(sep)
 	for part in info["shop"]:
 		match part:
 			"hp", "power", "dash", "bloom", "coin":
@@ -371,14 +512,29 @@ func _rebuild_npc() -> void:
 				_weapon_buttons()
 			"stats":
 				_stats_labels()
-	if info["shop"].size() > 0 and info["shop"][0] != "stats":
-		_hub_label("박씨 %d · 신물 조각 %d · 영혼석 %d" % [GameData.baksi, GameData.relic_shards, GameData.soul_gems], 9, Color("b0a8d0"))
+	# 아래 줄: 왼쪽 = 가진 재화, 오른쪽 = 버튼
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
 	hub_box.add_child(row)
+	if info["shop"].size() > 0 and info["shop"][0] != "stats":
+		var money := Label.new()
+		money.text = "박씨 %d   신물 조각 %d   영혼석 %d" % [GameData.baksi, GameData.relic_shards, GameData.soul_gems]
+		money.add_theme_font_size_override("font_size", 9)
+		money.add_theme_color_override("font_color", Color("b0a8d0"))
+		row.add_child(money)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(gap)
 	var more := Button.new()
-	more.text = "더 이야기하기"
+	more.text = "▶ 더 이야기하기"
 	more.add_theme_font_size_override("font_size", 10)
 	more.pressed.connect(func():
+		# 아직 글자가 나오는 중이면 먼저 끝까지 보여 줌
+		if npc_text != null and npc_text.visible_ratio < 1.0:
+			if type_tween != null:
+				type_tween.kill()
+			npc_text.visible_ratio = 1.0
+			return
 		npc_line = VillageData.next_line(npc_open)
 		_rebuild_npc())
 	row.add_child(more)
@@ -388,8 +544,41 @@ func _rebuild_npc() -> void:
 	close.pressed.connect(close_npc)
 	row.add_child(close)
 	close.call_deferred("grab_focus")
-	hub_panel.size = Vector2(480, 0)   # 내용에 맞게 높이 자동
+	hub_panel.size = Vector2(748, 0)   # 내용에 맞게 높이 자동
 	hub_panel.visible = true
+	npc_face.queue_redraw()
+	_place_dialog.call_deferred()
+
+
+# 대화창을 화면 아래에 붙임 (높이가 내용마다 달라서 그린 뒤에 자리를 잡음)
+func _place_dialog() -> void:
+	hub_panel.size = Vector2(748, 0)
+	hub_panel.position = Vector2(16, 354 - hub_panel.get_combined_minimum_size().y)
+
+
+# 대화창 왼쪽 얼굴 칸: 마을에 서 있는 모습을 3배로 크게 (임시 그림)
+func _draw_npc_face() -> void:
+	if npc_open == "":
+		return
+	var info: Dictionary = VillageData.NPCS[npc_open]
+	var c := npc_face
+	var body: Color = info["color"]
+	c.draw_rect(Rect2(0, 0, 72, 72), body.darkened(0.82))
+	c.draw_rect(Rect2(0, 52, 72, 20), body.darkened(0.7))
+	c.draw_rect(Rect2(0, 0, 72, 72), body.darkened(0.3), false, 1.0)
+	if npc_open == "6":
+		var tex: Texture2D = RoomMap.tex["prop3"]
+		var sc := 64.0 / maxf(tex.get_height(), 1.0)
+		c.draw_texture_rect(tex, Rect2(36 - tex.get_width() * sc / 2, 70 - tex.get_height() * sc, tex.get_width() * sc, tex.get_height() * sc), false)
+		return
+	var o := Vector2(36, 68)
+	var k := 1.95
+	c.draw_colored_polygon(PackedVector2Array([o + Vector2(-8, 2) * k, o + Vector2(8, 2) * k, o + Vector2(5, -18) * k, o + Vector2(-5, -18) * k]), body.darkened(0.2))
+	c.draw_rect(Rect2(o + Vector2(-5, -18) * k, Vector2(10, 3) * k), body)
+	c.draw_circle(o + Vector2(0, -23) * k, 5.0 * k, Color("f0d0b0"))
+	c.draw_rect(Rect2(o + Vector2(-6, -30) * k, Vector2(12, 4) * k), info["hat"])
+	c.draw_rect(Rect2(o + Vector2(-2, -24) * k, Vector2(1, 1) * k), Color.BLACK)
+	c.draw_rect(Rect2(o + Vector2(2, -24) * k, Vector2(1, 1) * k), Color.BLACK)
 
 
 func _refresh_after_buy() -> void:

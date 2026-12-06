@@ -44,7 +44,7 @@ func _ready() -> void:
 	add_child(badge)
 	gear = Button.new()   # 휴대폰에서도 누를 수 있는 도구 창 버튼
 	gear.text = "DEV"
-	gear.position = Vector2(738, 22)
+	gear.position = Vector2(694, 26)
 	gear.focus_mode = Control.FOCUS_NONE
 	gear.add_theme_font_size_override("font_size", 9)
 	gear.add_theme_color_override("font_color", Color("ff60c0"))
