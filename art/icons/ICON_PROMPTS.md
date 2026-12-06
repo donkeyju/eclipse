@@ -58,7 +58,7 @@ Make a row of 3 emblems, each drawn on an exact 24x24 pixel grid:
 [ICON] [STYLE]
 ```
 
-### 4-3. 불 축복 그림 (32x32, 가로 8칸) — 불 계열 색만
+### 4-3. 불 축복 그림 (32x32, 가로 8칸) — 완료
 ```
 Make a row of 8 skill symbols, 32x32 cells, fire element (orange/red/ember tones only):
 1) Burning slash: a sword blade wrapped in flames.
@@ -117,3 +117,4 @@ Symbol fits inside the central 32x32.
 ## 6. 진행 상황
 - 2026-12-06 원소 문양 불·번개·물 완료 (24x24): art/icons/elements/ — 사용자 확인 대기. 16px는 너무 작아 24px로 바꿈 (스킬 아이콘 구석엔 원소 색 점만).
 - 2026-12-06 원소 없는 신 문양 완료: art/icons/gods/ (실타래 옆 꽃 흔적 지움, 잎맥 청록→어두운 색으로 손봄)
+- 2026-12-06 불 축복 그림 8개 완료: art/icons/boons/fire/ (파일 이름 = 게임 속 축복 id). 팔레트 색에 1씩 어긋난 것만 맞춤
