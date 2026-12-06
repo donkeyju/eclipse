@@ -31,6 +31,9 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if reward.get("type", "") == "start":
+		_draw_vine()
+		return
 	# 바닥에 빛나는 문턱
 	draw_circle(Vector2.ZERO, 14.0, Color(1, 0.85, 0.5, 0.12 + 0.06 * sin(t * 4.0)))
 	draw_set_transform_matrix(main.counter)
@@ -47,3 +50,33 @@ func _draw() -> void:
 	var wdt := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 	draw_string(f, Vector2(-wdt / 2 + 1, -39 + bob), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0, 0, 0, 0.8))
 	draw_string(f, Vector2(-wdt / 2, -40 + bob), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("fff0c8"))
+
+
+# v0.11: 마을 → 1장 입구 = 박씨 나무에서 하늘로 뻗은 덩굴 (스토리: 형제가 박 넝쿨을 타고 하늘로 오름)
+func _draw_vine() -> void:
+	draw_circle(Vector2.ZERO, 16.0, Color(0.55, 0.8, 0.4, 0.10 + 0.05 * sin(t * 3.0)))
+	draw_set_transform_matrix(main.counter)
+	var stem := PackedVector2Array()
+	var top := -150.0
+	for i in 16:
+		var y := lerpf(6.0, top, i / 15.0)
+		stem.append(Vector2(sin(i * 0.9 + t * 0.8) * 4.0, y))
+	draw_polyline(stem, Color("0d0a10"), 7.0)   # 외곽선
+	draw_polyline(stem, Color("3a5a2a"), 5.0)
+	draw_polyline(stem, Color("5a8a3a"), 2.0)
+	# 잎과 박 (1장 소품 그림을 줄기를 따라 붙임)
+	for i in range(2, 15, 2):
+		var p: Vector2 = stem[i]
+		var leaf: Texture2D = RoomMap.tex["deco%d" % (i % 3)]
+		var side := 1.0 if i % 4 == 0 else -1.0
+		draw_set_transform_matrix(main.counter * Transform2D(0, Vector2(side, 1), 0, Vector2.ZERO))
+		draw_texture(leaf, Vector2(p.x * side + 1, p.y - leaf.get_height() * 0.6))
+		draw_set_transform_matrix(main.counter)
+	var gourd: Texture2D = RoomMap.tex["gourd"]
+	draw_texture(gourd, stem[6] + Vector2(2, -10))
+	draw_texture(gourd, stem[11] + Vector2(-24, -8))
+	var label := "박씨 덩굴 (1장으로)"
+	var f: Font = GameData.small_font
+	var wdt := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	draw_string(f, Vector2(-wdt / 2 + 1, top - 7), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0, 0, 0, 0.8))
+	draw_string(f, Vector2(-wdt / 2, top - 8), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("c8e070"))

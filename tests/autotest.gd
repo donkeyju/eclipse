@@ -67,6 +67,10 @@ func _process(delta: float) -> void:
 				p.position = main.room_map.cell_center(c)
 				await get_tree().create_timer(0.8).timeout
 				await _shot("village_%d_%d" % [c.x, c.y])
+			# 덩굴 타기 장면
+			main.enter_gate({"type": "start"})
+			await get_tree().create_timer(0.9).timeout
+			await _shot("climb")
 			get_tree().quit()
 			return
 		if OS.get_environment("VILLAGESHOT") == "1":

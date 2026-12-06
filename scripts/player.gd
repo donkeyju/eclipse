@@ -84,6 +84,8 @@ var anim := "idle"
 var anim_time := 0.0
 var anim_lock := 0.0           # 공격·피격처럼 끝까지 보여 줘야 하는 동작의 남은 시간
 var anim_flip := false
+var climbing := false          # 박씨 덩굴을 타고 오르는 중 (조작 안 됨)
+var climb_h := 0.0             # 덩굴을 타고 오른 높이 (그림만 위로)
 var anim_back := false         # true 면 화면 위쪽을 보는 중 → 등 쪽(NW) 그림을 씀
 var last_after_pos := Vector2.ZERO
 var fx_tick := 0               # 잔상을 2프레임마다 남기기 위한 카운터
@@ -270,6 +272,9 @@ func roll(dmg: float) -> Array:
 func _process(delta: float) -> void:
 	anim_time += delta
 	anim_lock = max(anim_lock - delta, 0.0)
+	if climbing:
+		queue_redraw()
+		return
 	if dead:
 		queue_redraw()
 		return
@@ -870,7 +875,7 @@ func _draw() -> void:
 		t = t * Transform2D(0, Vector2(-1, 1), 0, Vector2.ZERO)   # 좌우 반전
 	# 역동감: 찌그러짐·늘어남 (발밑을 기준으로 크기를 바꿈) + 타격 칸에서 3px 내밀기
 	var sq := squash(frame)
-	t = t * Transform2D(0, Vector2(sq.x, sq.y), 0, Vector2(sq.z, 0))
+	t = t * Transform2D(0, Vector2(sq.x, sq.y), 0, Vector2(sq.z, -climb_h))
 	draw_set_transform_matrix(t)
 	# 장식(뒤쪽): 붉은 댕기가 머리 뒤에서 펄럭임
 	if "ribbon" in GameData.owned_decor:

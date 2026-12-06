@@ -283,7 +283,7 @@ func hide_hub() -> void:
 func show_hub() -> void:
 	hub_panel.visible = false
 	npc_open = ""
-	village_hint.text = "시작 마을 · 박씨 %d · 신물 조각 %d · 영혼석 %d   —   사람들에게 말을 걸어 보세요. ㄷ자 길을 따라 끝의 홍살문으로 들어가면 출발!" % [GameData.baksi, GameData.relic_shards, GameData.soul_gems]
+	village_hint.text = "시작 마을 · 박씨 %d · 신물 조각 %d · 영혼석 %d   —   사람들에게 말을 걸어 보세요. ㄷ자 길 끝의 박씨 덩굴을 타고 오르면 출발!" % [GameData.baksi, GameData.relic_shards, GameData.soul_gems]
 	village_hint.visible = true
 	ver_button.visible = true
 

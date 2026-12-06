@@ -136,7 +136,7 @@ func open_hub() -> void:
 	player.reset_stats()
 	player.hp = player.max_hp
 	_build_room("village")
-	# 마을의 홍살문은 처음부터 열려 있음 → 들어가면 언제나 스테이지 1부터 출발
+	# 마을의 박씨 덩굴(입구)은 처음부터 열려 있음 → 타고 오르면 언제나 스테이지 1부터 출발
 	room_map.gates_open = true
 	for gb in room_map.gate_blocks:
 		gb.queue_free()
@@ -147,6 +147,27 @@ func open_hub() -> void:
 	# 처음 온 사람에게는 촌장이 먼저 말을 걺
 	if not "ch_first" in GameData.seen_lines:
 		get_tree().create_timer(0.6).timeout.connect(func(): if state == "hub": talk_to("3"))
+
+
+# v0.11: 박씨 덩굴을 타고 올라가는 짧은 장면 → 1장 첫 방 (마을 → 1장에서만)
+func _climb_vine() -> void:
+	state = "climb"
+	var vine_pos := room_map.cell_center(room_map.gate_cells[0])
+	player.position = vine_pos + Vector2(0, 10)
+	player.climbing = true
+	player.anim_back = true
+	player.anim_flip = false
+	player.play_anim("run")
+	hud.show_message("박씨 덩굴을 타고 하늘로…", Color("c8e070"), 1.5)
+	var tw := create_tween()
+	tw.tween_property(player, "climb_h", 120.0, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_callback(_finish_climb)
+
+
+func _finish_climb() -> void:
+	player.climbing = false
+	player.climb_h = 0.0
+	start_run()
 
 
 # 마을: 가장 가까운 사람에게 말 걸기 (가까이 아무도 없으면 false)
@@ -198,7 +219,7 @@ func _process(delta: float) -> void:
 		var moving := Input.get_vector("move_left", "move_right", "move_up", "move_down").length() > 0.1
 		lead = floor_dir_to_screen(player.facing).normalized() * (28.0 if moving else 0.0)
 	cam_lead = cam_lead.lerp(lead, minf(1.0, 3.0 * delta / maxf(Engine.time_scale, 0.05)))
-	camera.position = to_screen(player.position) + cam_lead
+	camera.position = to_screen(player.position) + cam_lead - Vector2(0, player.climb_h)
 	# 확대 펀치: 강한 타격 순간 살짝 확대됐다가 돌아옴
 	zoom_extra = move_toward(zoom_extra, 0.0, 0.6 * delta / maxf(Engine.time_scale, 0.05))
 	camera.zoom = Vector2.ONE * (CAMERA_ZOOM + zoom_extra)
@@ -397,7 +418,7 @@ func _open_gates() -> void:
 
 func enter_gate(reward: Dictionary) -> void:
 	if state == "hub" and reward.get("type", "") == "start":
-		start_run()
+		_climb_vine()
 		return
 	if state != "gates":
 		return

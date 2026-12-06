@@ -41,7 +41,7 @@ static func reward_name(r: Dictionary) -> String:
 		"baksi": return "박씨 한 알"
 		"shop": return "도깨비 장터"
 		"boss": return "보스의 방"
-		"start": return "출발 (1단계부터)"
+		"start": return "박씨 덩굴 (1장으로)"
 	return ""
 
 
