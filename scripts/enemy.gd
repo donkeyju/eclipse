@@ -147,9 +147,10 @@ func _process(delta: float) -> void:
 	var to_me: Vector2 = position - player.position
 	if to_me.length() < radius + Player.RADIUS and player.dash_time <= 0.0:
 		player.take_damage(contact_dmg)
-		# v0.8: 주인공 몸에 달라붙어 있지 않게 살짝 밀어냄 (붙으면 때리기 어려웠음)
+		# v0.9: 몸이 겹치지 않을 만큼만 자리를 옮김 (예전엔 매 프레임 밀어서 적이 칼 닿는 거리 밖으로 날아갔음)
 		var away := to_me.normalized() if to_me.length() > 0.1 else Vector2.RIGHT.rotated(randf() * TAU)
-		knock_vel += away * 90.0
+		var want_pos: Vector2 = player.position + away * (radius + Player.RADIUS + 0.5)
+		position = main.room_map.resolve(position, main.clamp_to_arena(want_pos, radius), radius * 0.7)
 
 	queue_redraw()
 

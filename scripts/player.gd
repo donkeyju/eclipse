@@ -381,6 +381,16 @@ func _melee_attack() -> void:
 		if d.length() < 80.0 and absf(aim.angle_to(d)) < deg_to_rad(55.0):
 			if best == null or d.length() < (best.position - position).length():
 				best = e
+	# v0.9: 몸에 붙은 적이 있으면 방향과 상관없이 그 적부터 봄
+	# (등 뒤에 붙은 적을 두고 앞으로 내딛으면 거리가 벌어져서 헛스윙하던 문제)
+	var hug_best = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var d: Vector2 = e.position - position
+		if d.length() < RADIUS + e.radius + 10.0:
+			if hug_best == null or d.length() < (hug_best.position - position).length():
+				hug_best = e
+	if hug_best != null:
+		best = hug_best
 	if best != null:
 		aim = (best.position - position).normalized()
 		facing = aim
@@ -418,7 +428,7 @@ func _melee_hit(step: int, aim: Vector2) -> void:
 	for e in get_tree().get_nodes_in_group("enemies"):
 		var d: Vector2 = e.position - position
 		# 몸에 딱 붙은 적은 방향과 상관없이 맞음 (붙어 있으면 방향 계산이 엉뚱해지던 문제)
-		var hugging: bool = d.length() < RADIUS + e.radius + 6.0
+		var hugging: bool = d.length() < RADIUS + e.radius + 10.0
 		if hugging or (d.length() < reach + e.radius and absf(aim.angle_to(d)) < deg_to_rad(weapon["arc"])):
 			var extra := 1.0
 			if e.wet > 0.0 and lv("spring_slash") > 0:
@@ -711,8 +721,9 @@ func take_damage(amount: float, from_floor := false) -> void:
 		main.spawn_effect("spark", position, {"color": Color("ff5050")})
 	else:
 		invuln = 1.5   # v0.8: 맞은 뒤 1.5초 무적 (깜빡임)
-		swing_left = 0.0
-		play_anim("hit", true)
+		# v0.9: 휘두르는 중에 맞으면 공격을 끊지 않음 (붙은 적에게 맞으면서 공격이 취소돼 영영 못 때리던 문제)
+		if swing_left <= 0.0:
+			play_anim("hit", true)
 		main.shake(4.0)
 		main.hitstop(0.08)
 		main.spawn_effect("text", position, {"text": str(int(amount)), "color": Color("ff5050"), "big": true})

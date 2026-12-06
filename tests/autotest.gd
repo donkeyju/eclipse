@@ -18,6 +18,8 @@ var npc_shots := []
 var orb_shot := false
 var dev_boss := false
 
+var hug_done := false
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	main = load("res://scenes/main.tscn").instantiate()
@@ -146,6 +148,44 @@ func _process(delta: float) -> void:
 				hi += 1
 		print("highest-first ratio: ", hi / 200.0)
 		get_tree().quit()
+		return
+	# 붙은 적 때리기 시험 (HUGTEST=1): 등 뒤·옆에 딱 붙은 적을 제자리 공격으로 맞히는지
+	if OS.get_environment("HUGTEST") == "1" and main.room == 1 and not hug_done:
+		var es = get_tree().get_nodes_in_group("enemies")
+		if es.size() == 0 or t < 2.0:
+			return
+		hug_done = true
+		var ok := 0
+		var trials := 0
+		for ang in [180.0, 90.0, -90.0, 135.0, 0.0, 45.0, -135.0, -45.0, 180.0, 90.0]:
+			es = get_tree().get_nodes_in_group("enemies")
+			if es.size() == 0:
+				break
+			var e = es[0]
+			for o in es:
+				if o != e:
+					o.position = p.position + Vector2(200, 200)
+			p.aim = Vector2.RIGHT
+			p.facing = Vector2.RIGHT
+			p.invuln = 0.0
+			p.attack_cd = 0.0
+			p.swing_left = 0.0
+			e.knock_vel = Vector2.ZERO
+			e.position = p.position + Vector2.RIGHT.rotated(deg_to_rad(ang)) * 12.0
+			e.hp = 1000.0
+			var hp0: float = e.hp
+			p.attack_buffer = 0.25   # 공격 버튼을 한 번 누른 것과 같음
+			await get_tree().create_timer(0.6).timeout
+			trials += 1
+			var hit: bool = not is_instance_valid(e) or e.hp < hp0
+			if hit:
+				ok += 1
+			print("hug angle ", ang, " hit=", hit, " hp ", hp0, "->", (e.hp if is_instance_valid(e) else -1.0), " kind=", (e.kind if is_instance_valid(e) else ""), " step=", p.attack_step, " dist_after=", (e.position.distance_to(p.position) if is_instance_valid(e) else -1.0))
+			p.hp = p.max_hp
+		print("HUGTEST ", ok, "/", trials)
+		get_tree().quit()
+		return
+	if OS.get_environment("HUGTEST") == "1" and main.room == 1:
 		return
 	# 개발자 모드 도구 시험 (DEVTEST=1): 첫 방에서 도구를 차례로 눌러 봄
 	if OS.get_environment("DEVTEST") == "1" and main.room == 1 and not dev_done:
