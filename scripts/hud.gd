@@ -45,9 +45,38 @@ func _ready() -> void:
 	_build_reward_panel()
 	_build_end_panel()
 	_build_hub_panel()
+	_build_fullscreen_button()
+
+
+# v0.11.1: 전체화면 버튼 (오른쪽 위). 웹에서도 누르면 브라우저 주소창 없이 화면 전체로
+# (아이폰 사파리는 브라우저가 전체화면을 막아서 안 됨 → 홈 화면에 추가해서 열기)
+var fs_button: Button
+
+func _build_fullscreen_button() -> void:
+	fs_button = Button.new()
+	fs_button.add_theme_font_size_override("font_size", 9)
+	fs_button.position = Vector2(722, 44)
+	fs_button.focus_mode = Control.FOCUS_NONE
+	fs_button.pressed.connect(toggle_fullscreen)
+	add_child(fs_button)
+	_update_fs_text()
+
+
+func toggle_fullscreen() -> void:
+	if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	_update_fs_text.call_deferred()
+
+
+func _update_fs_text() -> void:
+	fs_button.text = "창 모드" if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else "전체화면"
 
 
 func _process(delta: float) -> void:
+	if Engine.get_process_frames() % 30 == 0:
+		_update_fs_text()   # 브라우저에서 Esc 로 빠져나온 경우도 글자 맞춤
 	message_time = max(message_time - delta, 0.0)
 	message_label.modulate.a = clamp(message_time, 0.0, 1.0)
 	draw_layer.queue_redraw()

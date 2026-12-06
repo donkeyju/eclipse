@@ -253,11 +253,12 @@ var small_font: Font
 
 # 게임 기본 속도 (히트스톱이 끝나면 이 값으로 돌아감. 테스트할 때만 바꿈)
 var base_time_scale := 1.0
-const VERSION := "v0.11"
+const VERSION := "v0.11.1"
 var dev_mode := false        # 개발자 모드 (?dev=1 / --dev / F12)
 
 # 마우스로 조준 중인지 (터치/키보드만 쓰면 false → 이동 방향으로 조준)
 var mouse_aim := false
+var auto_fullscreen_tried := false
 
 
 func _ready() -> void:
@@ -313,6 +314,10 @@ func _input(event: InputEvent) -> void:
 			mouse_aim = true
 	elif event is InputEventScreenTouch:
 		mouse_aim = false
+		# 휴대폰 웹: 처음 화면을 누르면 자동으로 전체화면 (브라우저는 "누른 순간"에만 전체화면을 허락함)
+		if event.pressed and not auto_fullscreen_tried and OS.has_feature("web_android"):
+			auto_fullscreen_tried = true
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	elif event is InputEventKey and event.pressed:
 		for a in ["move_left", "move_right", "move_up", "move_down"]:
 			if event.is_action(a):
