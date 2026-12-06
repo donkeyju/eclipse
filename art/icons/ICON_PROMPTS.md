@@ -84,7 +84,7 @@ Make a row of 6 skill symbols, 32x32 cells, lightning element (pale yellow and g
 [ICON] [STYLE]
 ```
 
-### 4-5. 물 축복 그림 (32x32, 가로 7칸)
+### 4-5. 물 축복 그림 (32x32, 가로 7칸) — 완료
 ```
 Make a row of 7 skill symbols, 32x32 cells, water element (blue tones from the added water colors):
 1) Wave slash: a blade riding a breaking wave.
@@ -119,3 +119,4 @@ Symbol fits inside the central 32x32.
 - 2026-12-06 원소 없는 신 문양 완료: art/icons/gods/ (실타래 옆 꽃 흔적 지움, 잎맥 청록→어두운 색으로 손봄)
 - 2026-12-06 불 축복 그림 8개 완료: art/icons/boons/fire/ (파일 이름 = 게임 속 축복 id). 팔레트 색에 1씩 어긋난 것만 맞춤
 - 2026-12-06 번개 축복 그림 6개 완료: art/icons/boons/lightning/
+- 2026-12-06 물 축복 그림 7개 완료: art/icons/boons/water/ (water_veil = 물 장막)
