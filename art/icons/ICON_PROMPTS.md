@@ -7,7 +7,7 @@
 
 | 무엇 | 크기 | 누가 그림 | 개수 (지금 / 원소 8개일 때) |
 |---|---|---|---|
-| 원소 문양 | 16x16 | AI | 3 / 8 |
+| 원소 문양 | 24x24 | AI | 3 / 8 |
 | 원소 없는 신 문양 (삼승할망, 꽃감관, 마고할미) | 16x16 | AI | 3 / 3 |
 | 축복(스킬) 그림 | 24x24 (32x32 틀 안) | AI | 21 / 약 56 |
 | 슬롯 틀 (평타 원 · Q 마름모 · E 화살촉 · 대시 날개 · 항상 네모) | 32x32 | 코드 | 5 |
@@ -41,7 +41,7 @@
 
 ### 4-1. 원소 문양 시트 (16x16, 가로 3칸)
 ```
-Make a row of 3 element emblems, 16x16 each:
+Make a row of 3 element emblems, each drawn on an exact 24x24 pixel grid:
 1) Fire of the second sun: a small sun disc with 4 short flame rays.
 2) Lightning of the Sky King: a jagged bolt over a tiny cloud.
 3) Water of the Mother's spring: a single drop with one ripple ring.
@@ -113,3 +113,6 @@ Symbol fits inside the central 32x32.
 1. 팔레트 색으로 다시 맞춤(quantize) → 칸 크기 검사 → 외곽선 1px 확인
 2. 코드가 틀·원소 색·갈래 눈금·원소 문양을 겹쳐서 최종 아이콘을 만듦
 3. 저장 위치(안): art/icons/elements/, art/icons/boons/<원소>/, art/icons/ult/
+
+## 6. 진행 상황
+- 2026-12-06 원소 문양 불·번개·물 완료 (24x24): art/icons/elements/ — 사용자 확인 대기. 16px는 너무 작아 24px로 바꿈 (스킬 아이콘 구석엔 원소 색 점만).
