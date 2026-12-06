@@ -19,6 +19,17 @@ const ELEMENTS := {
 		"branches": ["뇌전", "천둥", "질풍"]},
 	"water": {"name": "물", "god": "총명부인", "color": Color("3fa9ff"),
 		"branches": ["물결", "안개", "샘"]},
+	# v0.11: 원소 8개 (설계서 docs/ELEMENTS_SPEC.md)
+	"wind": {"name": "바람", "god": "영등할망", "color": Color("8fd8c0"),
+		"branches": ["돌풍", "순풍", "회오리"]},
+	"ice": {"name": "얼음", "god": "달의 정령", "color": Color("bfe4ff"),
+		"branches": ["서리", "달빛", "빙벽"]},
+	"dark": {"name": "어둠", "god": "강림차사", "color": Color("9a7ad8"),
+		"branches": ["저승표", "사슬", "그림자"]},
+	"earth": {"name": "대지", "god": "자청비", "color": Color("c49a5a"),
+		"branches": ["덩굴", "씨앗", "바위"]},
+	"flower": {"name": "꽃", "god": "서천꽃밭 꽃감관", "color": Color("f08cb8"),
+		"branches": ["개화", "향기", "열매"]},
 }
 
 # ===== 2) 원소 강화(축복) 목록 =====
@@ -32,45 +43,120 @@ const BOONS := {
 	"fire_ball":    {"el": "fire", "branch": "화염", "slot": "e", "max": 5, "per": 30,
 		"name": "화염구", "desc": "E가 터지는 화염구로 바뀜\n폭발 피해 +%d%%"},
 	"sun_edge":     {"el": "fire", "branch": "햇빛", "slot": "attack", "max": 5, "per": 20,
-		"name": "햇살 칼날", "desc": "평타 범위 +%d%%"},
+		"name": "햇살 칼날", "desc": "평타 범위 +%d%%", "bonus": {"range": 20}},
 	"sunrise":      {"el": "fire", "branch": "햇빛", "slot": "q", "max": 5, "per": 14,
 		"name": "해돋이 회전", "desc": "Q 회전 베기 뒤 햇살 4줄기\n(관통 피해 %d)"},
 	"sun_crit":     {"el": "fire", "branch": "햇빛", "slot": "passive", "max": 5, "per": 8,
-		"name": "한낮의 눈부심", "desc": "치명타 확률 +%d%%"},
+		"name": "한낮의 눈부심", "desc": "치명타 확률 +%d%%", "bonus": {"crit": 8}},
 	"heat_blow":    {"el": "fire", "branch": "폭염", "slot": "attack", "max": 5, "per": 12,
 		"name": "열풍 강타", "desc": "3타째에 작은 폭발\n(피해 %d)"},
 	"heat_kill":    {"el": "fire", "branch": "폭염", "slot": "passive", "max": 5, "per": 10,
 		"name": "불씨 터짐", "desc": "적을 쓰러뜨리면 폭발\n(피해 %d)"},
 	"flame_dash":   {"el": "fire", "branch": "폭염", "slot": "dash", "max": 5, "per": 6,
-		"name": "불꽃 걸음", "desc": "대시 지난 자리에 불길\n(화상 피해 %d)"},
+		"name": "불꽃 걸음", "desc": "대시 지난 자리에 불길\n(화상 피해 %d)", "bonus": {"dash_dist": 6}},
 	# --- 번개 (천지왕) ---
 	"chain_slash":  {"el": "lightning", "branch": "뇌전", "slot": "attack", "max": 5, "per": 1,
 		"name": "번개 튀는 베기", "desc": "평타가 근처 적 %d명에게 번개로 튐"},
 	"bolt_spear":   {"el": "lightning", "branch": "뇌전", "slot": "e", "max": 5, "per": 1,
 		"name": "번개 창", "desc": "E가 연쇄 번개로 바뀜\n튕김 +%d"},
 	"thunder_hit":  {"el": "lightning", "branch": "천둥", "slot": "attack", "max": 5, "per": 10,
-		"name": "천둥 일격", "desc": "3타째 베기에 낙뢰\n(피해 %d)"},
+		"name": "천둥 일격", "desc": "3타째 베기에 낙뢰\n(피해 %d)", "bonus": {"crit": 3}},
 	"thunder_spin": {"el": "lightning", "branch": "천둥", "slot": "q", "max": 5, "per": 6,
 		"name": "천둥 회전", "desc": "Q 회전 베기에 충격파\n(기절 0.%d초)"},
 	"gale_speed":   {"el": "lightning", "branch": "질풍", "slot": "attack", "max": 5, "per": 15,
-		"name": "질풍 연타", "desc": "평타 속도 +%d%%"},
+		"name": "질풍 연타", "desc": "평타 속도 +%d%%", "bonus": {"range": 8}},
 	"bolt_dash":    {"el": "lightning", "branch": "질풍", "slot": "dash", "max": 5, "per": 8,
-		"name": "번개 걸음", "desc": "대시로 지나간 적 감전\n(피해 %d)"},
+		"name": "번개 걸음", "desc": "대시로 지나간 적 감전\n(피해 %d)", "bonus": {"dash_dist": 8}},
 	# --- 물 (총명부인) ---
 	"whirl_spin":   {"el": "water", "branch": "물결", "slot": "q", "max": 5, "per": 20,
 		"name": "소용돌이 회전", "desc": "Q 회전 베기가 적을 끌어당기고 적심\n범위 +%d%%"},
 	"wave_slash":   {"el": "water", "branch": "물결", "slot": "attack", "max": 5, "per": 40,
-		"name": "파도 베기", "desc": "평타가 물 속성 (젖음)\n넉백 +%d%%"},
+		"name": "파도 베기", "desc": "평타가 물 속성 (젖음)\n넉백 +%d%%", "bonus": {"range": 8}},
 	"water_arrow":  {"el": "water", "branch": "물결", "slot": "e", "max": 5, "per": 25,
 		"name": "물살 화살", "desc": "E가 꿰뚫는 물살로 바뀜\n피해 +%d%%"},
 	"mist_step":    {"el": "water", "branch": "안개", "slot": "dash", "max": 5, "per": 7,
-		"name": "물안개 걸음", "desc": "대시 끝에 물결\n(물 피해 %d)"},
+		"name": "물안개 걸음", "desc": "대시 끝에 물결\n(물 피해 %d)", "bonus": {"dash_count_at": [5]}},
 	"water_veil":  {"el": "water", "branch": "안개", "slot": "passive", "max": 5, "per": 1,
 		"name": "물 장막", "desc": "방마다 피해를 막는 물의 막\n막을 때 주변 적을 적시고 밀침\n(Lv1·3·5 에서 1·2·3번)"},
 	"spring_heal":  {"el": "water", "branch": "샘", "slot": "passive", "max": 5, "per": 8,
 		"name": "생명의 샘", "desc": "방을 깰 때 체력 %d 회복"},
 	"spring_slash": {"el": "water", "branch": "샘", "slot": "attack", "max": 5, "per": 25,
-		"name": "샘물 베기", "desc": "젖은 적에게 평타 피해 +%d%%"},
+		"name": "샘물 베기", "desc": "젖은 적에게 평타 피해 +%d%%", "bonus": {"crit": 3}},
+	# --- 바람 (영등할망) ---
+	"gust_slash": {"el": "wind", "branch": "돌풍", "slot": "attack", "max": 5, "per": 20,
+		"name": "돌풍 베기", "desc": "3타째 적을 띄움 (부유)\n띄운 적에게 피해 +%d%%", "bonus": {"range": 8}},
+	"wind_blade": {"el": "wind", "branch": "돌풍", "slot": "e", "max": 5, "per": 25,
+		"name": "바람 칼날", "desc": "E가 되돌아오는 바람 칼날로 바뀜\n피해 +%d%%"},
+	"tail_step": {"el": "wind", "branch": "순풍", "slot": "dash", "max": 5, "per": 10,
+		"name": "순풍 걸음", "desc": "대시 횟수 +1\n대시 쿨타임 -%d%%", "bonus": {"dash_count_at": [1, 5], "dash_dist": 6}},
+	"back_wind": {"el": "wind", "branch": "순풍", "slot": "passive", "max": 5, "per": 6,
+		"name": "등바람", "desc": "이동 속도 +%d%%"},
+	"swift_cut": {"el": "wind", "branch": "순풍", "slot": "attack", "max": 5, "per": 12,
+		"name": "바람 가르기", "desc": "대시 직후 평타 피해 +%d%%", "bonus": {"crit": 3}},
+	"whirl_gather": {"el": "wind", "branch": "회오리", "slot": "q", "max": 5, "per": 20,
+		"name": "회오리 회전", "desc": "Q 회전 베기가 적을 한곳에 모음\n범위 +%d%%"},
+	"eddy_kill": {"el": "wind", "branch": "회오리", "slot": "passive", "max": 5, "per": 8,
+		"name": "회오리 자국", "desc": "적을 쓰러뜨리면 작은 회오리\n(피해 %d)"},
+	# --- 얼음 (달의 정령) ---
+	"frost_slash": {"el": "ice", "branch": "서리", "slot": "attack", "max": 5, "per": 1,
+		"name": "서리 베기", "desc": "평타에 냉기 (3번 쌓이면 빙결)\n빙결 시간 +0.%d초"},
+	"frost_spear": {"el": "ice", "branch": "서리", "slot": "e", "max": 5, "per": 25,
+		"name": "서리 창", "desc": "E가 꽂힌 자리에 얼음 장판\n피해 +%d%%"},
+	"shatter": {"el": "ice", "branch": "서리", "slot": "passive", "max": 5, "per": 15,
+		"name": "서리 깨기", "desc": "빙결된 적을 쓰러뜨리면 얼음 파편\n(피해 %d)"},
+	"moon_edge": {"el": "ice", "branch": "달빛", "slot": "attack", "max": 5, "per": 20,
+		"name": "달빛 베기", "desc": "빙결된 적에게 평타 피해 +%d%%", "bonus": {"range": 8}},
+	"full_moon": {"el": "ice", "branch": "달빛", "slot": "passive", "max": 5, "per": 6,
+		"name": "보름달", "desc": "치명타 확률 +%d%%\n치명타는 냉기 1 추가", "bonus": {"crit": 6}},
+	"ice_wall": {"el": "ice", "branch": "빙벽", "slot": "q", "max": 5, "per": 20,
+		"name": "빙벽 세우기", "desc": "Q 뒤에 얼음 벽 (적 투사체를 막음)\n벽 체력 +%d"},
+	"ice_mirror": {"el": "ice", "branch": "빙벽", "slot": "dash", "max": 5, "per": 10,
+		"name": "얼음 거울", "desc": "대시 순간 맞은 공격을 얼려 되돌림\n(피해 %d)", "bonus": {"dash_dist": 5}},
+	# --- 어둠 (강림차사) ---
+	"mark_slash": {"el": "dark", "branch": "저승표", "slot": "attack", "max": 5, "per": 10,
+		"name": "저승표 베기", "desc": "평타에 저승표 (3초 뒤 터짐)\n폭발 피해 +%d", "bonus": {"range": 8}},
+	"deep_mark": {"el": "dark", "branch": "저승표", "slot": "passive", "max": 5, "per": 15,
+		"name": "깊은 저승표", "desc": "저승표 폭발이 주변에 퍼짐\n범위 +%d%%"},
+	"soul_chain": {"el": "dark", "branch": "사슬", "slot": "e", "max": 5, "per": 25,
+		"name": "저승 사슬", "desc": "E가 맞은 적을 끌어오는 사슬로 바뀜\n피해 +%d%%"},
+	"chain_spin": {"el": "dark", "branch": "사슬", "slot": "q", "max": 5, "per": 20,
+		"name": "사슬 휘두르기", "desc": "Q 회전 베기가 적을 잠깐 묶음\n피해 +%d%%"},
+	"shadow_step": {"el": "dark", "branch": "그림자", "slot": "dash", "max": 5, "per": 15,
+		"name": "그림자 걸음", "desc": "대시 뒤 1초 동안 적이 못 봄\n다음 평타 피해 +%d%%", "bonus": {"dash_dist": 8, "dash_count_at": [5]}},
+	"reaper_edge": {"el": "dark", "branch": "그림자", "slot": "attack", "max": 5, "per": 15,
+		"name": "저승 낫", "desc": "체력 30%% 이하 적에게 평타 피해 +%d%%", "bonus": {"crit": 3}},
+	"soul_reap": {"el": "dark", "branch": "그림자", "slot": "passive", "max": 5, "per": 2,
+		"name": "넋 거두기", "desc": "적을 쓰러뜨리면 체력 %d 회복"},
+	# --- 대지 (자청비) ---
+	"thorn_vine": {"el": "earth", "branch": "덩굴", "slot": "e", "max": 5, "per": 25,
+		"name": "가시 덩굴", "desc": "E가 땅을 따라 뻗는 덩굴로 바뀜 (속박)\n피해 +%d%%"},
+	"vine_slash": {"el": "earth", "branch": "덩굴", "slot": "attack", "max": 5, "per": 1,
+		"name": "덩굴 베기", "desc": "3타째 근처 적 %d명을 1초 묶음 (속박)", "bonus": {"range": 8}},
+	"seed_plant": {"el": "earth", "branch": "씨앗", "slot": "attack", "max": 5, "per": 10,
+		"name": "씨앗 심기", "desc": "3타째 씨앗을 심어 2초 뒤 터짐\n(피해 %d)", "bonus": {"crit": 3}},
+	"seed_dash": {"el": "earth", "branch": "씨앗", "slot": "dash", "max": 5, "per": 6,
+		"name": "씨앗 뿌리기", "desc": "대시 자리에 씨앗 3개\n(피해 %d)"},
+	"sprout": {"el": "earth", "branch": "씨앗", "slot": "passive", "max": 5, "per": 3,
+		"name": "새싹", "desc": "씨앗이 터질 때 체력 %d 회복"},
+	"rock_slam": {"el": "earth", "branch": "바위", "slot": "q", "max": 5, "per": 20,
+		"name": "땅 찍기", "desc": "Q가 땅을 찍어 충격파\n막은 직후면 피해 +%d%%"},
+	"stone_skin": {"el": "earth", "branch": "바위", "slot": "passive", "max": 5, "per": 6,
+		"name": "돌 피부", "desc": "받는 피해 -%d%%"},
+	# --- 꽃 (서천꽃밭 꽃감관) ---
+	"petal_slash": {"el": "flower", "branch": "개화", "slot": "attack", "max": 5, "per": 6,
+		"name": "꽃잎 베기", "desc": "평타에 개화 (쓰러지면 꽃이 터짐)\n(피해 %d)", "bonus": {"range": 8}},
+	"petal_spin": {"el": "flower", "branch": "개화", "slot": "q", "max": 5, "per": 20,
+		"name": "꽃잎 회오리", "desc": "Q 회전 베기가 꽃잎을 흩뿌려 개화\n범위 +%d%%"},
+	"seed_shot": {"el": "flower", "branch": "향기", "slot": "e", "max": 5, "per": 25,
+		"name": "꽃씨 탄", "desc": "E가 꽃씨 탄으로 바뀜 (맞은 적 약화)\n피해 +%d%%"},
+	"heavy_scent": {"el": "flower", "branch": "향기", "slot": "passive", "max": 5, "per": 6,
+		"name": "짙은 향기", "desc": "약화된 적이 주는 피해 -%d%%", "bonus": {"crit": 3}},
+	"bloom_heal": {"el": "flower", "branch": "향기", "slot": "passive", "max": 5, "per": 2,
+		"name": "꽃향기", "desc": "개화가 터질 때 체력 %d 회복"},
+	"ripe_fruit": {"el": "flower", "branch": "열매", "slot": "passive", "max": 5, "per": 10,
+		"name": "탐스러운 열매", "desc": "엽전 얻는 양 +%d%%"},
+	"flower_path": {"el": "flower", "branch": "열매", "slot": "dash", "max": 5, "per": 6,
+		"name": "꽃길 걸음", "desc": "대시 자리에 꽃이 피어 적 약화\n(피해 %d)", "bonus": {"dash_dist": 6}},
 }
 
 # ===== 3) 궁극기 (R) =====
@@ -81,6 +167,33 @@ const ULTIMATES := {
 	"fire+lightning": {"name": "천벌의 화살", "desc": "하늘에서 불벼락 화살이 연달아 꽂힘", "color": Color("ff9b3d")},
 	"fire+water":     {"name": "일월식", "desc": "해를 가리는 뜨거운 구름, 안의 적은 계속 탐", "color": Color("d9c8f0")},
 	"lightning+water": {"name": "뇌우", "desc": "전기 비가 퍼지며 적을 기절시킴", "color": Color("7ff0ff")},
+	"fire+ice": {"name": "해달 가르기", "desc": "뜨거움과 차가움이 번갈아 터지는 십자 베기", "color": Color("fdc5b2")},
+	"fire+wind": {"name": "불바람 회오리", "desc": "불 회오리가 적을 쫓아다니며 태움", "color": Color("e5bf93")},
+	"dark+fire": {"name": "저승불", "desc": "도깨비불이 주위를 돌다 저승표 찍힌 적에게 날아가 터짐", "color": Color("ea909f")},
+	"earth+fire": {"name": "한라 분화", "desc": "앞쪽 땅이 갈라지며 용암이 일직선으로 솟음", "color": Color("ffa060")},
+	"fire+flower": {"name": "멸망꽃", "desc": "서천꽃밭의 멸망꽃이 적 몸에 피었다가 불꽃으로 터짐", "color": Color("ff998f")},
+	"lightning+wind": {"name": "뇌전 돌풍", "desc": "번개가 되어 적 사이를 연달아 돌진", "color": Color("e5faa4")},
+	"ice+lightning": {"name": "우박 벼락", "desc": "우박과 벼락이 함께 쏟아져 얼리고 감전", "color": Color("fdffc4")},
+	"dark+lightning": {"name": "강림의 쇠사슬", "desc": "번개 사슬이 적들을 한데 묶어 끌어모은 뒤 내리침", "color": Color("eacbb0")},
+	"earth+lightning": {"name": "벼락 장승", "desc": "장승을 세우면 주변 적을 끌어당기며 계속 감전", "color": Color("ffdb71")},
+	"flower+lightning": {"name": "번개꽃", "desc": "맞은 적마다 번개꽃이 피어 옆 적에게 전기를 튀김", "color": Color("ffd4a0")},
+	"water+wind": {"name": "용오름", "desc": "물기둥 회오리가 솟아 적을 띄웠다 떨어뜨림", "color": Color("85defd")},
+	"ice+water": {"name": "얼음 바다", "desc": "바닥이 얼어붙은 바다가 되어 젖은 적이 통째로 얼음", "color": Color("9de4ff")},
+	"dark+water": {"name": "저승 강물", "desc": "검은 물살이 적을 휩쓸어 느리게 하고 저승표를 찍음", "color": Color("8aafff")},
+	"earth+water": {"name": "진흙 늪", "desc": "늪에 빠진 적은 움직이지 못하고 서서히 가라앉음", "color": Color("9fbfca")},
+	"flower+water": {"name": "환생꽃 비", "desc": "꽃잎 비가 내려 나는 회복, 적은 젖고 약해짐", "color": Color("b5b8f9")},
+	"ice+wind": {"name": "눈보라", "desc": "넓은 눈보라 속 적이 점점 느려지다 얼어붙음", "color": Color("c5fcfd")},
+	"dark+wind": {"name": "귀신 바람", "desc": "보이지 않는 바람이 적을 끌어당기고 겁먹게 함", "color": Color("b2c7ea")},
+	"earth+wind": {"name": "모래 폭풍", "desc": "모래 폭풍 안에서 나는 피하기 쉬워지고 적은 앞을 못 봄", "color": Color("c7d7ab")},
+	"flower+wind": {"name": "꽃보라", "desc": "꽃잎 폭풍이 적을 밀어내고 나를 감쌈", "color": Color("ddd0da")},
+	"dark+ice": {"name": "월식", "desc": "달이 가려져 어둠 속 적이 얼어붙고, 깨질 때 큰 피해", "color": Color("cacdff")},
+	"earth+ice": {"name": "서리 가시", "desc": "땅에서 얼음 가시가 줄지어 솟아 꿰뚫음", "color": Color("dfddca")},
+	"flower+ice": {"name": "서리꽃", "desc": "얼음꽃이 피며 적을 가두고, 깨지면 주변까지 얼림", "color": Color("f5d6f9")},
+	"dark+earth": {"name": "저승 문", "desc": "땅에 저승 문이 열려 적을 빨아들임", "color": Color("cda8b7")},
+	"dark+flower": {"name": "싸움꽃", "desc": "서천꽃밭의 싸움꽃 향기에 적들이 서로 싸움", "color": Color("e3a1e6")},
+	"earth+flower": {"name": "자청비 꽃밭", "desc": "덩굴이 적을 묶고 꽃이 피어 그 자리를 지킴", "color": Color("f8b1a7")},
+	# 최종 진화: 해달 가르기(불+얼음) 강화 Lv5 + 스테이지 5 → 일월합벽
+	"eclipse": {"name": "일월합벽", "desc": "화면 전체 일식, 걸린 모든 상태 반응이 한 번에 터짐", "color": Color("f2e060")},
 }
 const ULT_COOLDOWN := 9.0
 
@@ -90,13 +203,57 @@ func combo_key(a: String, b: String) -> String:
 	pair.sort()
 	return pair[0] + "+" + pair[1]
 
+# ===== v0.11 보조 능력치 (치명타·평타 범위·대시) =====
+# 축복에 붙은 "bonus" 값을 레벨만큼 더함. 예: {"crit": 3} 인 축복 Lv2 → 치명타 +6%
+const BONUS_IS_MAIN := ["sun_edge", "sun_crit", "full_moon"]   # 원래 효과가 곧 보조 능력치인 축복 (설명 줄 안 덧붙임)
+
+func bonus_sum(boons: Dictionary, key: String) -> float:
+	var t := 0.0
+	for id in boons.keys():
+		var b: Dictionary = BOONS[id].get("bonus", {})
+		if b.has(key):
+			t += float(b[key]) * boons[id]
+	return t
+
+
+# 대시 횟수 보너스: 그 레벨에 닿을 때마다 +1
+func dash_count_bonus(boons: Dictionary) -> int:
+	var n := 0
+	for id in boons.keys():
+		var at: Array = BOONS[id].get("bonus", {}).get("dash_count_at", [])
+		for lvl in at:
+			if boons[id] >= lvl:
+				n += 1
+	return n
+
+
+# 카드에 보여 줄 보조 능력치 한 줄 (그 레벨 기준 합계)
+func bonus_text(id: String, level: int) -> String:
+	if id in BONUS_IS_MAIN:
+		return ""
+	var b: Dictionary = BOONS[id].get("bonus", {})
+	var parts := []
+	if b.has("crit"):
+		parts.append("치명타 +%d%%" % (b["crit"] * level))
+	if b.has("range"):
+		parts.append("평타 범위 +%d%%" % (b["range"] * level))
+	if b.has("dash_dist"):
+		parts.append("대시 거리 +%d%%" % (b["dash_dist"] * level))
+	if b.has("dash_count_at"):
+		var got := 0
+		for lvl in b["dash_count_at"]:
+			if level >= lvl:
+				got += 1
+		parts.append("대시 +%d (Lv%s)" % [got, "·".join(b["dash_count_at"].map(func(x): return str(x)))])
+	return " · ".join(parts)
+
 # 화면에 글자를 직접 그릴 때 쓰는 픽셀 글꼴
 var font: Font
 var small_font: Font
 
 # 게임 기본 속도 (히트스톱이 끝나면 이 값으로 돌아감. 테스트할 때만 바꿈)
 var base_time_scale := 1.0
-const VERSION := "v0.10"
+const VERSION := "v0.11"
 var dev_mode := false        # 개발자 모드 (?dev=1 / --dev / F12)
 
 # 마우스로 조준 중인지 (터치/키보드만 쓰면 false → 이동 방향으로 조준)
@@ -104,8 +261,8 @@ var mouse_aim := false
 
 
 func _ready() -> void:
-	# v0.11: 글꼴 = 삼국지3 글꼴 (고전 느낌). 이 글꼴에 없는 기호(—, → 등)는 갈무리로 대신 그림(예비 글꼴)
-	var classic: FontFile = load("res://fonts/Sam3KRFont.ttf")
+	# v0.11: 글꼴 = 도스명조 (고전 느낌, 사용자 선택). 이 글꼴에 없는 기호(—, → 등)는 갈무리로 대신 그림(예비 글꼴)
+	var classic: FontFile = load("res://fonts/DOSMyungjo.ttf")
 	classic.fallbacks = [load("res://fonts/Galmuri11.ttf")]
 	font = classic
 	small_font = load("res://fonts/Galmuri9.ttf")   # 아주 작은 글자(HUD 숫자 등)는 갈무리가 더 또렷해서 그대로

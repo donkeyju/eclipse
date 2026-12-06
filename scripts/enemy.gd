@@ -20,7 +20,16 @@ const STATS := {
 	"archer": {"hp": 24.0, "speed": 30.0, "radius": 9.0, "dmg": 8.0},
 	"brute":  {"hp": 70.0, "speed": 26.0, "radius": 12.0, "dmg": 18.0},
 	"boss":   {"hp": 900.0, "speed": 26.0, "radius": 20.0, "dmg": 22.0},
+	# v0.11 새 몬스터
+	"vinehand": {"hp": 40.0, "speed": 0.0, "radius": 10.0, "dmg": 12.0},   # 넝쿨손: 제자리 덫
+	"crow":   {"hp": 22.0, "speed": 48.0, "radius": 8.0, "dmg": 8.0},      # 바람까마귀: 날아다님
+	"elite":  {"hp": 210.0, "speed": 30.0, "radius": 15.0, "dmg": 20.0},   # 가시박 왕 (엘리트)
+	"boss_l": {"hp": 270.0, "speed": 44.0, "radius": 14.0, "dmg": 16.0},   # 대박 괴물 왼쪽 반쪽 (근접)
+	"boss_r": {"hp": 270.0, "speed": 26.0, "radius": 14.0, "dmg": 12.0},   # 오른쪽 반쪽 (씨앗 쏘기)
 }
+const BOSS_KINDS := ["boss", "boss_l", "boss_r"]
+# 엘리트 특성 (하나를 무작위로)
+const ELITE_TRAITS := {"swift": "날쌘", "tough": "단단한", "rage": "성난"}
 
 var main
 var kind := "slime"
@@ -47,10 +56,33 @@ var stun := 0.0       # 기절: 못 움직임
 var burn_tick := 0.0
 var stagger := 0.0    # 맞으면 잠깐 경직 (행동 멈춤)
 var squash := 0.0     # 맞으면 납작해졌다 돌아오는 연출
+# v0.11 새 원소 상태
+var chill := 0        # 냉기 쌓인 수 (3이면 빙결)
+var chill_t := 0.0    # 냉기가 사라지기까지
+var frozen := 0.0     # 빙결: 못 움직임, 받는 피해 +20%
+var slowed := 0.0     # 큰 적은 빙결 대신 느려짐
+var mark_t := 0.0     # 저승표: 0이 되면 터짐
+var mark_acc := 0.0   # 저승표가 붙은 동안 받은 피해
+var rooted := 0.0     # 속박: 제자리에 묶임 (공격은 함)
+var bloom := 0.0      # 개화: 쓰러지면 꽃이 터짐
+var airborne := 0.0   # 부유: 공중에 떠서 행동 못 함
+var weak := 0.0       # 약화: 주는 피해가 줄어듦
+var confused := 0.0   # 싸움꽃: 다른 적을 공격
+var confuse_hit := 0.0
+# 엘리트·보스
+var shell := 0        # 엘리트 껍질 (반응 3번이면 깨짐)
+var trait_id := ""
+var split_done := false
+var fly_h := 0.0      # 바람까마귀가 떠 있는 높이 (그림만)
 
 # v0.10: 1스테이지 몬스터 그림 (48x48 칸 가로 한 줄, 발 줄 44, SW = 왼쪽 아래를 봄 / NW = 왼쪽 위)
-const SPRITE_SET := {"slime": "s1_bakbeolle", "archer": "s1_seed_spitter", "brute": "s1_gulleobak"}
-const ACTIONS := ["idle", "walk", "windup", "attack", "roll", "hit", "death"]
+# v0.11: 칸 크기(cell)와 발 줄(feet)이 몬스터마다 다름 (보스 96칸, 반쪽·엘리트 64칸)
+const SPRITE_SET := {"slime": "s1_bakbeolle", "archer": "s1_seed_spitter", "brute": "s1_gulleobak",
+	"vinehand": "s1_vinehand", "crow": "s1_wind_crow", "elite": "s1_gasibak_elite",
+	"boss": "s1_daebak_boss", "boss_l": "s1_daebak_half_L", "boss_r": "s1_daebak_half_R"}
+const CELLS := {"boss": [96, 92.0], "boss_l": [64, 60.0], "boss_r": [64, 60.0], "elite": [64, 60.0], "crow": [48, 41.0]}
+const ACTIONS := ["idle", "walk", "windup", "attack", "roll", "hit", "death",
+	"seed_windup", "seed_attack", "roll_windup", "split"]
 static var msheets := {}       # "slime/SW/walk" -> 그림
 var anim_t := 0.0              # 동작 그림 넘기기용 시간
 var attack_t := 0.0            # 공격 그림을 보여 줄 남은 시간 (쏘기·박치기 직후)
@@ -81,8 +113,29 @@ func setup(_main, _kind: String, room: int) -> void:
 	radius = s["radius"]
 	contact_dmg = s["dmg"]
 	ai_timer = randf_range(0.5, 1.5)
+	if kind == "elite":
+		shell = 3
+		trait_id = ELITE_TRAITS.keys()[randi() % ELITE_TRAITS.size()]
+		match trait_id:
+			"swift": speed *= 1.35
+			"tough":
+				max_hp *= 1.3
+				hp = max_hp
+	if kind == "crow":
+		fly_h = 12.0
 	add_to_group("enemies")
 	_load_msheets()
+
+
+func is_big() -> bool:
+	return kind in BOSS_KINDS or kind == "elite"
+
+
+# 적이 주는 피해 (약화되면 줄어듦: 기본 20% + 짙은 향기)
+func out_dmg(base: float) -> float:
+	if weak > 0.0:
+		return base * maxf(0.3, 1.0 - 0.2 - 0.06 * main.player.lv("heavy_scent"))
+	return base
 
 
 func _process(delta: float) -> void:
@@ -104,6 +157,29 @@ func _process(delta: float) -> void:
 	stun = max(stun - delta, 0.0)
 	stagger = max(stagger - delta, 0.0)
 	squash = max(squash - delta * 5.0, 0.0)
+	frozen = max(frozen - delta, 0.0)
+	slowed = max(slowed - delta, 0.0)
+	rooted = max(rooted - delta, 0.0)
+	bloom = max(bloom - delta, 0.0)
+	weak = max(weak - delta, 0.0)
+	confused = max(confused - delta, 0.0)
+	if chill > 0:
+		chill_t -= delta
+		if chill_t <= 0.0:
+			chill = 0
+	if airborne > 0.0:
+		airborne -= delta
+		if airborne <= 0.0:
+			take_hit(4.0, "", Vector2.ZERO, false)   # 떨어지며 쿵
+			main.spawn_effect("dust", position, {"color": Color("c8b8a0")})
+			if hp <= 0.0:
+				return
+	if mark_t > 0.0:
+		mark_t -= delta
+		if mark_t <= 0.0:
+			detonate_mark()
+			if hp <= 0.0:
+				return
 
 	# 화상 지속 피해
 	if burn > 0.0:
@@ -117,16 +193,22 @@ func _process(delta: float) -> void:
 
 	var prev_pos := position
 	# 불씨 바닥 위에 있으면 적도 불이 붙음
-	if kind != "boss" and main.room_map.is_hazard(position) and burn <= 0.0:
+	if not is_big() and kind != "crow" and main.room_map.is_hazard(position) and burn <= 0.0:
 		burn = 1.0
 	# 넉백(밀려남)
 	position += knock_vel * delta
 	knock_vel = knock_vel.move_toward(Vector2.ZERO, 700.0 * delta)
 
 	# 보스는 경직 안 됨 (돌진 중에도 안 멈춤)
-	var staggered := stagger > 0.0 and kind != "boss" and ai_state != "charge"
-	if stun <= 0.0 and not staggered and not player.dead:
-		var slow := 0.5 if wet > 0.0 else 1.0
+	var staggered := stagger > 0.0 and not is_big() and ai_state != "charge"
+	var held := frozen > 0.0 or airborne > 0.0
+	var before_ai := position
+	if ai_state == "split":
+		_split_tick()
+	elif confused > 0.0 and stun <= 0.0 and not held:
+		_confused_ai(delta)
+	elif stun <= 0.0 and not staggered and not held and not player.dead and player.unseen <= 0.0:
+		var slow := 0.5 if wet > 0.0 or slowed > 0.0 else 1.0
 		match kind:
 			"slime":
 				_chase(player.position, speed * slow, delta)
@@ -136,6 +218,18 @@ func _process(delta: float) -> void:
 				_brute_ai(player, slow, delta)
 			"boss":
 				_boss_ai(player, slow, delta)
+			"vinehand":
+				_vine_ai(player)
+			"crow":
+				_crow_ai(player, slow, delta)
+			"elite":
+				_brute_ai(player, slow, delta)
+			"boss_l":
+				_half_l_ai(player, slow, delta)
+			"boss_r":
+				_half_r_ai(player, slow, delta)
+	if rooted > 0.0 and ai_state != "split":
+		position = before_ai   # 묶여 있으면 제자리 (공격은 함)
 
 	# 적끼리 겹치지 않게 살짝 밀어내기
 	for other in get_tree().get_nodes_in_group("enemies"):
@@ -148,7 +242,10 @@ func _process(delta: float) -> void:
 
 	position = main.clamp_to_arena(position, radius)
 	var before_wall := position
-	position = main.room_map.resolve(prev_pos, position, radius * 0.7)
+	if kind != "crow" and kind != "vinehand":   # 바람까마귀는 날아서 벽을 넘음, 넝쿨손은 제자리
+		position = main.room_map.resolve(prev_pos, position, radius * 0.7)
+	elif kind == "vinehand":
+		position = prev_pos
 	# 벽 쾅! 세게 밀려나다가 벽·소품에 부딪히면 추가 피해 + 큰 흔들림
 	if knock_vel.length() > 150.0 and before_wall.distance_to(position) > 0.5 and wall_slam_cd <= 0.0:
 		wall_slam_cd = 0.4
@@ -175,8 +272,9 @@ func _process(delta: float) -> void:
 
 	# 몸통 박치기 피해 (대시 중인 주인공은 몸을 통과 → 안 맞음)
 	var to_me: Vector2 = position - player.position
-	if to_me.length() < radius + Player.RADIUS and player.dash_time <= 0.0:
-		player.take_damage(contact_dmg)
+	var harmless: bool = held or ai_state == "split" or confused > 0.0 or player.unseen > 0.0 or kind == "vinehand"
+	if to_me.length() < radius + Player.RADIUS and player.dash_time <= 0.0 and not harmless:
+		player.take_damage(out_dmg(contact_dmg))
 		attack_t = 0.3   # 박치기 그림
 		# v0.9: 몸이 겹치지 않을 만큼만 자리를 옮김 (예전엔 매 프레임 밀어서 적이 칼 닿는 거리 밖으로 날아갔음)
 		var away := to_me.normalized() if to_me.length() > 0.1 else Vector2.RIGHT.rotated(randf() * TAU)
@@ -217,6 +315,8 @@ func _brute_ai(player, slow: float, delta: float) -> void:
 			if d.length() < 100.0 and ai_timer <= 0.0:
 				ai_state = "windup"
 				ai_timer = 0.6
+				if trait_id == "rage" and hp < max_hp * 0.5:
+					ai_timer = 0.35   # 성난 엘리트: 체력이 절반 아래면 더 빨리 돌진
 				charge_dir = d.normalized()
 		"windup":
 			charge_dir = d.normalized()
@@ -230,6 +330,8 @@ func _brute_ai(player, slow: float, delta: float) -> void:
 				ai_timer = 1.3
 
 
+# ===== 보스: 대박 괴물 (v0.11) =====
+# 씨앗 뿌리기 / 굴러 돌진 / 박벌레 2마리 부르기를 번갈아 씀. 체력이 절반이 되면 둘로 쪼개짐
 func _boss_ai(player, slow: float, delta: float) -> void:
 	var d: Vector2 = player.position - position
 	match ai_state:
@@ -239,22 +341,25 @@ func _boss_ai(player, slow: float, delta: float) -> void:
 				boss_pattern = (boss_pattern + 1) % 3
 				ai_state = "windup"
 				ai_timer = 0.7
+				anim_t = 0.0
 		"windup":
 			charge_dir = d.normalized()
 			if ai_timer <= 0.0:
 				match boss_pattern:
-					0:  # 사방으로 탄 12발
+					0:  # 씨앗 뿌리기: 사방으로 씨앗 12발
 						for i in 12:
 							_shoot(Vector2.RIGHT.rotated(TAU * i / 12.0 + randf() * 0.2), 70.0)
+						attack_t = 0.45
 						ai_state = "move"
 						ai_timer = 2.5
-					1:  # 돌진
+					1:  # 굴러 돌진
 						ai_state = "charge"
 						ai_timer = 0.7
-					2:  # 슬라임 2마리 소환 (최대 6마리까지)
+					2:  # 박벌레 2마리 (적이 너무 많으면 안 부름)
 						if get_tree().get_nodes_in_group("enemies").size() < 7:
 							main.spawn_enemy("slime", position + Vector2(-24, 10))
 							main.spawn_enemy("slime", position + Vector2(24, 10))
+						attack_t = 0.45
 						ai_state = "move"
 						ai_timer = 2.5
 		"charge":
@@ -264,44 +369,221 @@ func _boss_ai(player, slow: float, delta: float) -> void:
 				ai_timer = 2.0
 
 
+# 쪼개지는 중 (무적). 그림이 끝나면 반쪽 박 둘이 튀어나옴
+func _split_tick() -> void:
+	if ai_timer > 0.0:
+		return
+	var halves := [["boss_l", Vector2(-16, 12)], ["boss_r", Vector2(16, -12)]]
+	for h in halves:
+		var e: Enemy = main.spawn_enemy(h[0], position + h[1])
+		e.drop_h = 0.0
+		e.ai_timer = 0.8
+		e.knock_vel = h[1].normalized() * 160.0
+	main.spawn_effect("burst", position, {"radius": 40.0, "color": Color("e8d8b0")})
+	main.shake(6.0)
+	main.hitstop(0.15)
+	main.hud.show_message("대박 괴물이 둘로 쪼개졌다!", Color("ffb070"), 2.0)
+	Sfx.play("boom")
+	remove_from_group("enemies")
+	queue_free()
+
+
+# 왼쪽 반쪽: 빠르게 쫓아와 덥석 물기
+func _half_l_ai(player, slow: float, delta: float) -> void:
+	var d: Vector2 = player.position - position
+	match ai_state:
+		"move":
+			_chase(player.position, speed * slow, delta)
+			if d.length() < 40.0 and ai_timer <= 0.0:
+				ai_state = "windup"
+				ai_timer = 0.35
+		"windup":
+			charge_dir = d.normalized()
+			if ai_timer <= 0.0:
+				ai_state = "charge"
+				ai_timer = 0.22
+				attack_t = 0.4
+		"charge":
+			position += charge_dir * 190.0 * slow * delta
+			if ai_timer <= 0.0:
+				ai_state = "move"
+				ai_timer = 1.0
+
+
+# 오른쪽 반쪽: 거리를 두고 씨앗 3발씩
+func _half_r_ai(player, slow: float, delta: float) -> void:
+	var d: Vector2 = player.position - position
+	if ai_state == "aim":
+		if ai_timer <= 0.0:
+			for i in 3:
+				_shoot(d.normalized().rotated((i - 1) * 0.3), 85.0)
+			ai_state = "move"
+			ai_timer = randf_range(1.5, 2.1)
+		return
+	if d.length() < 80.0:
+		position -= d.normalized() * speed * slow * delta
+	elif d.length() > 130.0:
+		position += d.normalized() * speed * slow * delta
+	if ai_timer <= 0.0:
+		ai_state = "aim"
+		ai_timer = 0.45
+
+
+# 넝쿨손: 움직이지 않는 덫. 가까이 오면 움켜쥠
+func _vine_ai(player) -> void:
+	var d: Vector2 = player.position - position
+	match ai_state:
+		"move":
+			if d.length() < 46.0 and ai_timer <= 0.0:
+				ai_state = "windup"
+				ai_timer = 0.5
+		"windup":
+			if ai_timer <= 0.0:
+				attack_t = 0.3
+				if d.length() < 52.0 and player.dash_time <= 0.0:
+					player.take_damage(out_dmg(contact_dmg))
+				main.spawn_effect("ring", position, {"radius": 46.0, "color": Color("6a7a3a")})
+				ai_state = "move"
+				ai_timer = 1.6
+
+
+# 바람까마귀: 주인공 주위를 빙빙 돌다가 내리꽂음
+func _crow_ai(player, slow: float, delta: float) -> void:
+	var d: Vector2 = player.position - position
+	match ai_state:
+		"move":
+			var tangent := d.normalized().orthogonal()
+			var radial := d.normalized() * (d.length() - 80.0) * 0.03
+			position += (tangent + radial).normalized() * speed * slow * delta
+			if ai_timer <= 0.0:
+				ai_state = "windup"
+				ai_timer = 0.5
+		"windup":
+			charge_dir = d.normalized()
+			if ai_timer <= 0.0:
+				ai_state = "charge"
+				ai_timer = 0.45
+				attack_t = 0.45
+		"charge":
+			position += charge_dir * 200.0 * slow * delta
+			if ai_timer <= 0.0:
+				ai_state = "move"
+				ai_timer = randf_range(2.0, 3.0)
+
+
+# 싸움꽃에 홀림: 가장 가까운 다른 적에게 달려들어 박치기
+func _confused_ai(delta: float) -> void:
+	confuse_hit = max(confuse_hit - delta, 0.0)
+	var best = null
+	for o in get_tree().get_nodes_in_group("enemies"):
+		if o != self and (best == null or position.distance_to(o.position) < position.distance_to(best.position)):
+			best = o
+	if best == null or kind == "vinehand":
+		return
+	_chase(best.position, maxf(speed, 30.0), delta)
+	if position.distance_to(best.position) < radius + best.radius + 2.0 and confuse_hit <= 0.0:
+		confuse_hit = 0.5
+		best.take_hit(contact_dmg, "", (best.position - position).normalized() * 120.0)
+
+
 func _shoot(dir: Vector2, spd: float) -> void:
 	Sfx.play("shoot")
 	attack_t = 0.3   # 쏘는 그림
 	var p := Projectile.new()
-	p.setup(main, position + dir * (radius + 2), dir * spd, 8.0 if kind != "boss" else 12.0, "enemy", "")
+	p.setup(main, position + dir * (radius + 2), dir * spd, out_dmg(8.0 if not is_big() else 12.0), "enemy", "")
 	main.add_entity(p)
 
 
 # ===== 맞았을 때 =====
-# element: "fire"/"lightning"/"water" 또는 "" (원소 없음)
+# element: 원소 id 또는 "" (원소 없음)
 func take_hit(dmg: float, element: String, knock: Vector2, show_text: bool = true, crit: bool = false) -> void:
-	if hp <= 0.0:
+	if hp <= 0.0 or ai_state == "split":
 		return
 	var reaction := ""
 	if element != "":
 		var result := _apply_element(element, dmg)
 		dmg = result[0]
 		reaction = result[1]
+	if frozen > 0.0:
+		dmg *= 1.2   # 빙결 중엔 더 아픔
+	# 엘리트 껍질: 깨지기 전엔 피해 30% 줄어듦. 원소 반응 3번이면 깨지고 2초 기절
+	if shell > 0:
+		dmg *= 0.7
+		if reaction != "":
+			shell -= 1
+			if shell == 0:
+				stun = max(stun, 2.0)
+				main.spawn_effect("burst", position, {"radius": radius + 14.0, "color": Color("e8e0c0")})
+				main.spawn_effect("text", position, {"lift": 24.0, "text": "껍질 깨짐!", "color": Color("ffe14d"), "big": true})
+				main.shake(4.0)
+				main.hitstop(0.1)
+	if mark_t > 0.0:
+		mark_acc += dmg
 	hp -= dmg
 	flash = 0.12
 	if knock.length() > 0.0:
 		stagger = 0.18
 		squash = 1.0
-	knock_vel += knock * (0.25 if kind == "boss" else 1.0)
+	knock_vel += knock * (0.25 if is_big() else 1.0)
 	if show_text:
 		var col: Color = Color.WHITE if element == "" else GameData.ELEMENTS[element]["color"]
 		if crit:
 			main.spawn_effect("text", position, {"text": str(int(dmg)) + "!", "color": Color("ffd23a"), "crit": true})
 		else:
 			main.spawn_effect("text", position, {"text": str(int(dmg)), "color": col, "big": dmg >= 15.0})
-		# 맞은 자리에 불꽃 튀기 (원소 색)
 		main.spawn_effect("spark", position, {"color": col if not crit else Color("ffd23a"), "big": crit or dmg >= 15.0})
 	else:
 		main.spawn_effect("text", position, {"text": str(int(dmg)), "color": Color("ff9b3d"), "small": true})
 	if reaction != "":
 		main.spawn_effect("text", position, {"lift": 12.0, "text": reaction + "!", "color": Color("ffffff"), "big": true})
+	# 대박 괴물: 체력이 절반이 되면 쓰러지지 않고 쪼개짐
+	if kind == "boss" and not split_done and hp <= max_hp * 0.5:
+		hp = max_hp * 0.5
+		split_done = true
+		ai_state = "split"
+		ai_timer = 1.0
+		anim_t = 0.0
+		knock_vel = Vector2.ZERO
+		main.shake(3.0)
+		return
 	if hp <= 0.0:
 		die()
+
+
+# 냉기 하나 쌓기 (3이면 빙결). 큰 적은 빙결 대신 느려짐
+func add_chill(n: int = 1) -> String:
+	chill += n
+	chill_t = 3.0
+	if chill >= 3:
+		chill = 0
+		freeze()
+		return "빙결"
+	return ""
+
+
+func freeze() -> void:
+	if is_big():
+		slowed = 2.0
+	else:
+		frozen = 1.5 + 0.1 * main.player.lv("frost_slash")
+	main.spawn_effect("ring", position, {"radius": radius + 6.0, "color": GameData.ELEMENTS["ice"]["color"]})
+
+
+# 저승표 폭발: 붙어 있던 동안 받은 피해의 30% + 고정 피해
+func detonate_mark() -> void:
+	mark_t = 0.0
+	var p = main.player
+	var boom: float = (mark_acc * 0.3 + 10.0 + 10.0 * p.lv("mark_slash")) * p.power
+	mark_acc = 0.0
+	main.spawn_effect("burst", position, {"radius": radius + 10.0, "color": GameData.ELEMENTS["dark"]["color"]})
+	var dm: int = p.lv("deep_mark")
+	if dm > 0:
+		var r := 30.0 * (1.0 + 0.15 * dm)
+		main.spawn_effect("ring", position, {"radius": r, "color": GameData.ELEMENTS["dark"]["color"]})
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if e != self and e.position.distance_to(position) < r + e.radius:
+				e.call_deferred("take_hit", boom * 0.5, "", Vector2.ZERO)
+	take_hit(boom, "", Vector2.ZERO)
 
 
 # 원소 반응 계산. [바뀐 피해량, 반응 이름] 을 돌려줍니다.
@@ -309,7 +591,16 @@ func _apply_element(el: String, dmg: float) -> Array:
 	var reaction := ""
 	match el:
 		"fire":
-			if wet > 0.0:
+			if chill > 0 or frozen > 0.0:
+				reaction = "융해"
+				dmg *= 2.0
+				chill = 0
+				frozen = 0.0
+			elif bloom > 0.0:
+				reaction = "꽃불"
+				bloom = 0.0
+				_bloom_burst(true)
+			elif wet > 0.0:
 				reaction = "증발"
 				dmg += 15.0
 				wet = 0.0
@@ -320,7 +611,18 @@ func _apply_element(el: String, dmg: float) -> Array:
 			else:
 				burn = 3.0
 		"lightning":
-			if wet > 0.0:
+			if mark_t > 0.0:
+				reaction = "심판"
+				call_deferred("detonate_mark")
+			elif rooted > 0.0:
+				reaction = "뿌리 감전"
+				for e in get_tree().get_nodes_in_group("enemies"):
+					if e.rooted > 0.0 and e.position.distance_to(position) < 90.0:
+						e.stun = max(e.stun, 1.0)
+						if e != self:
+							main.spawn_effect("bolt", Vector2.ZERO, {"points": [position, e.position], "color": GameData.ELEMENTS["lightning"]["color"]})
+							e.call_deferred("take_hit", 10.0 * main.player.power, "", Vector2.ZERO)
+			elif wet > 0.0:
 				reaction = "감전"
 				dmg *= 2.0
 				stun = 1.0
@@ -338,39 +640,134 @@ func _apply_element(el: String, dmg: float) -> Array:
 				burn = 0.0
 			else:
 				wet = 3.0
+		"ice":
+			if wet > 0.0:
+				reaction = "빙결"
+				wet = 0.0
+				chill = 0
+				freeze()
+			else:
+				var r := add_chill(1)
+				if r != "":
+					reaction = r
+		"wind":
+			# 확산: 걸려 있던 상태를 근처 적 3명에게 옮김
+			var st := {"burn": burn, "wet": wet, "charged": charged, "rooted": rooted, "bloom": bloom, "weak": weak}
+			var any := false
+			for k in st.keys():
+				if st[k] > 0.0:
+					any = true
+			if mark_t > 0.0 or chill > 0:
+				any = true
+			if any:
+				reaction = "확산"
+				var near := []
+				for e in get_tree().get_nodes_in_group("enemies"):
+					if e != self and e.position.distance_to(position) < 70.0:
+						near.append(e)
+				near.sort_custom(func(a, b): return a.position.distance_to(position) < b.position.distance_to(position))
+				for e in near.slice(0, 3):
+					for k in st.keys():
+						if st[k] > 0.0:
+							e.set(k, maxf(e.get(k), st[k]))
+					if mark_t > 0.0 and e.mark_t <= 0.0:
+						e.mark_t = 3.0
+					if chill > 0:
+						e.add_chill(chill)
+					main.spawn_effect("bolt", Vector2.ZERO, {"points": [position, e.position], "color": GameData.ELEMENTS["wind"]["color"]})
+			if is_big():
+				stagger = 0.3
+			else:
+				airborne = 0.6
+		"dark":
+			mark_t = 3.0
+		"earth":
+			rooted = 0.5 if is_big() else 1.5
+		"flower":
+			bloom = 4.0
 	return [dmg, reaction]
+
+
+# 개화 꽃이 터짐 (쓰러질 때, 또는 꽃불 반응)
+func _bloom_burst(fiery: bool) -> void:
+	var p = main.player
+	var dmg: float = 6.0 * maxi(p.lv("petal_slash"), 1) * p.power
+	var col: Color = GameData.ELEMENTS["fire"]["color"] if fiery else GameData.ELEMENTS["flower"]["color"]
+	main.spawn_effect("burst", position, {"radius": 30.0, "color": col})
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e != self and e.position.distance_to(position) < 30.0 + e.radius:
+			e.call_deferred("take_hit", dmg, "", (e.position - position).normalized() * 90.0)
+			if fiery:
+				e.burn = 3.0
+	if p.lv("bloom_heal") > 0:
+		p.heal(2.0 * p.lv("bloom_heal"))
 
 
 func die() -> void:
 	remove_from_group("enemies")
 	main.spawn_effect("burst", position, {"radius": radius + 6, "color": Color("ffffff")})
 	main.spawn_effect("spark", position, {"color": Color("ffffff"), "big": true})
-	# 엽전 떨어뜨림 (보스는 많이)
-	if kind == "boss":
-		main.drop_coins(position, 25)
+	var p = main.player
+	# 엽전 떨어뜨림 (보스·엘리트는 많이)
+	if kind in BOSS_KINDS:
+		main.drop_coins(position, 12)
+	elif kind == "elite":
+		main.drop_coins(position, 15)
 	elif randf() < 0.45:
 		main.drop_coins(position, randi_range(1, 2))
 	# 불씨 터짐 강화: 쓰러진 자리에서 폭발
-	var hk: int = main.player.lv("heat_kill")
+	var hk: int = p.lv("heat_kill")
 	if hk > 0:
 		main.spawn_effect("burst", position, {"radius": 26.0, "color": Color("ff7a2a")})
 		for e in get_tree().get_nodes_in_group("enemies"):
 			if e != self and e.position.distance_to(position) < 26.0 + e.radius:
-				e.call_deferred("take_hit", 10.0 * hk * main.player.power, "", (e.position - position).normalized() * 140.0)
-	# 쓰러지는 그림을 효과로 남김 (그림이 있는 몬스터만)
+				e.call_deferred("take_hit", 10.0 * hk * p.power, "", (e.position - position).normalized() * 140.0)
+	# v0.11 쓰러질 때 터지는 강화들
+	if bloom > 0.0:
+		_bloom_burst(false)
+	if p.lv("eddy_kill") > 0:   # 회오리 자국
+		main.spawn_effect("spin", position, {"radius": 24.0, "color": GameData.ELEMENTS["wind"]["color"]})
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if e != self and e.position.distance_to(position) < 24.0 + e.radius:
+				e.call_deferred("take_hit", 8.0 * p.lv("eddy_kill") * p.power, "wind", Vector2.ZERO)
+	if frozen > 0.0 and p.lv("shatter") > 0:   # 서리 깨기: 얼음 파편
+		main.spawn_effect("burst", position, {"radius": 32.0, "color": GameData.ELEMENTS["ice"]["color"]})
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if e != self and e.position.distance_to(position) < 32.0 + e.radius:
+				e.call_deferred("take_hit", 15.0 * p.lv("shatter") * p.power, "ice", (e.position - position).normalized() * 80.0)
+	if p.lv("soul_reap") > 0:   # 넋 거두기
+		p.heal(2.0 * p.lv("soul_reap"))
+	# 쓰러지는 그림을 효과로 남김 (바람까마귀는 땅으로 떨어짐 → 발 줄 45)
 	var dt = msheets.get("%s/%s/death" % [kind, "NW" if face_back else "SW"])
+	if dt == null:
+		dt = msheets.get("%s/SW/death" % kind)
 	if dt != null:
-		main.spawn_effect("mdeath", position, {"tex": dt, "flip": face_flip, "life": 0.45})
+		var cf: Array = CELLS.get(kind, [48, 44.0])
+		main.spawn_effect("mdeath", position, {"tex": dt, "flip": face_flip, "life": 0.45, "cell": cf[0], "feet": 45.0 if kind == "crow" else cf[1]})
 	main.on_enemy_killed(self)
 	queue_free()
 
 
-# 지금 상태에 맞는 동작 이름
+# 지금 상태에 맞는 동작 이름 (몬스터마다 그림 이름이 조금 다름)
 func _action() -> String:
+	if kind == "boss":
+		if ai_state == "split":
+			return "split"
+		if flash > 0.0:
+			return "hit"
+		if ai_state == "windup":
+			return "roll_windup" if boss_pattern == 1 else "seed_windup"
+		if ai_state == "charge":
+			return "roll"
+		if attack_t > 0.0:
+			return "seed_attack"
+		return "walk" if moved else "idle"
 	if flash > 0.0 or stagger > 0.0:
 		return "hit"
 	if kind == "brute" and ai_state == "charge":
 		return "roll"
+	if ai_state == "charge" and kind in ["elite", "crow", "boss_l"]:
+		return "attack"
 	if ai_state == "windup" or ai_state == "aim":
 		return "windup"
 	if attack_t > 0.0:
@@ -378,67 +775,99 @@ func _action() -> String:
 	return "walk" if moved else "idle"
 
 
-# 새 그림으로 몬스터 그리기 (발 = 칸 안의 (24, 44))
-func _draw_sheet(shake: Vector2, f: float, tint: Color) -> void:
+# 새 그림으로 몬스터 그리기 (발 = 칸 아래쪽 가운데)
+func _draw_sheet(shake: Vector2, f: float, tint: Color, lift: float) -> void:
 	var dir := "NW" if face_back else "SW"
 	var act := _action()
 	var tex = msheets.get("%s/%s/%s" % [kind, dir, act])
 	if tex == null:
+		tex = msheets.get("%s/SW/%s" % [kind, act])   # 넝쿨손처럼 SW 그림만 있는 몬스터
+	if tex == null:
 		tex = msheets.get("%s/%s/idle" % [kind, dir])
-	var frames := int(tex.get_width() / 48)
-	var fps := 12.0 if act == "roll" else (6.0 if act == "windup" else 8.0)
+	if tex == null:
+		tex = msheets.get("%s/SW/idle" % kind)
+	if tex == null:
+		return
+	var cf: Array = CELLS.get(kind, [48, 44.0])
+	var cell: int = cf[0]
+	var feet: float = cf[1]
+	var frames := maxi(int(tex.get_width() / cell), 1)
+	var fps := 12.0 if act in ["roll"] else (6.0 if act.ends_with("windup") or act == "split" else 8.0)
 	var fr := int(anim_t * fps) % frames
-	if act == "attack":
-		fr = mini(int((0.3 - attack_t) / 0.1), frames - 1)
+	if act == "split":
+		fr = mini(int((1.0 - ai_timer) * frames), frames - 1)
+	elif act == "attack" or act == "seed_attack":
+		fr = mini(int((0.45 - attack_t) / 0.45 * frames), frames - 1) if act == "seed_attack" else mini(int((0.3 - attack_t) / 0.1), frames - 1)
+	if frozen > 0.0:
+		fr = 0   # 얼어서 멈춤
 	if face_flip:
 		draw_set_transform_matrix(main.counter * Transform2D(0.0, Vector2(1.0 + squash * 0.3, 1.0 - squash * 0.3), 0.0, Vector2(0, radius * 0.9 * squash * 0.3)) * Transform2D(0, Vector2(-1, 1), 0, Vector2.ZERO))
-	var c := Color(tint.r * (1.0 + f), tint.g * (1.0 + f), tint.b * (1.0 + f))
-	draw_texture_rect_region(tex, Rect2(Vector2(-24, -44 - drop_h) + shake, Vector2(48, 48)), Rect2(fr * 48, 0, 48, 48), c)
+	var c := Color(tint.r * (1.0 + f), tint.g * (1.0 + f), tint.b * (1.0 + f), tint.a)
+	draw_texture_rect_region(tex, Rect2(Vector2(-cell / 2.0, -feet - drop_h - lift) + shake, Vector2(cell, cell)), Rect2(fr * cell, 0, cell, cell), c)
 
 
 func _draw() -> void:
 	# 그림자 (바닥)
 	draw_circle(Vector2.ZERO, radius * 0.9, Color(0, 0, 0, 0.35))
-	# 맞으면 옆으로 납작 → 원래대로. counter 로 똑바로 세우고 크기도 바꿈
 	var sq := squash * 0.3
 	var up: Transform2D = main.counter
-	var px := 2.0   # v0.4: 주인공이 48픽셀이 되어 적 임시 그림도 2배로 키움 (나중에 새 그림으로 교체)
 	# 돌진 예고: 바닥에 빨간 돌진 경로를 그림 (점점 진해짐)
-	if ai_state == "windup" and (kind == "brute" or (kind == "boss" and boss_pattern == 1)):
+	if ai_state == "windup" and (kind in ["brute", "elite", "crow"] or (kind == "boss" and boss_pattern == 1)):
 		var a := clampf(1.0 - ai_timer / 0.7, 0.2, 1.0)
-		var length := 120.0 if kind == "brute" else 130.0
+		var length := 130.0 if kind == "boss" else (90.0 if kind == "crow" else 120.0)
 		var side := charge_dir.orthogonal() * radius * 0.8
 		draw_colored_polygon(PackedVector2Array([side, charge_dir * length + side, charge_dir * length - side, -side]), Color(1, 0.2, 0.2, 0.25 * a))
-	var base := Vector2(0, -radius * 1.1 - drop_h)   # 그림 가운데를 발밑보다 위로 (+ 떨어지는 높이)
+	if kind == "vinehand" and ai_state == "windup":
+		draw_arc(Vector2.ZERO, 46.0, 0, TAU, 32, Color(1, 0.3, 0.2, 0.5), 1.5)
 	var squash_t := Transform2D(0.0, Vector2(1.0 + sq, 1.0 - sq), 0.0, Vector2(0, radius * 0.9 * sq))
 	draw_set_transform_matrix(up * squash_t)
-	var flip: bool = main.floor_dir_to_screen(main.player.position - position).x < 0
 	var shake := Vector2.ZERO
-	if ai_state == "windup" or ai_state == "aim":
+	if ai_state == "windup" or ai_state == "aim" or ai_state == "split":
 		shake = Vector2(randf_range(-1, 1), 0)   # 공격 직전 부들부들
 	var tint := Color(1, 1, 1)
 	if wet > 0.0:
 		tint = Color(0.6, 0.8, 1.3)
+	if frozen > 0.0:
+		tint = Color(0.7, 0.9, 1.4)
+	elif mark_t > 0.0 and int(mark_t * 6) % 2 == 0:
+		tint = Color(1.1, 0.85, 1.3)
+	if confused > 0.0:
+		tint = Color(1.3, 0.8, 1.0)
 	var f := flash * 8.0
 	if (ai_state == "windup" or ai_state == "aim") and int(ai_timer * 15) % 2 == 0:
 		f = 0.6
-	if SPRITE_SET.has(kind):
-		_draw_sheet(shake, f, tint)
-	else:
-		# 보스는 아직 새 그림이 없어서 예전 임시 그림
-		PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BOSS_PAL, base * 1.6 + shake, px * 2.0, flip, f, tint)
+	var lift := fly_h + (sin(anim_t * 6.0) * 2.0 if kind == "crow" else 0.0)
+	if airborne > 0.0:
+		lift += 14.0 * sin(clampf(airborne / 0.6, 0.0, 1.0) * PI)
+	_draw_sheet(shake, f, tint, lift)
 	draw_set_transform_matrix(up)
-	var top := -radius * (4.0 if kind == "boss" else 2.4) - 4.0   # 머리 위 높이
+	var cf: Array = CELLS.get(kind, [48, 44.0])
+	var top: float = -float(cf[1]) * 0.85 - 4.0 - lift   # 머리 위 높이
 	# 원소 상태 아이콘 (머리 위 작은 점)
 	var icons := []
 	if burn > 0.0: icons.append(GameData.ELEMENTS["fire"]["color"])
 	if charged > 0.0: icons.append(GameData.ELEMENTS["lightning"]["color"])
 	if wet > 0.0: icons.append(GameData.ELEMENTS["water"]["color"])
+	if chill > 0 or frozen > 0.0 or slowed > 0.0: icons.append(GameData.ELEMENTS["ice"]["color"])
+	if mark_t > 0.0: icons.append(GameData.ELEMENTS["dark"]["color"])
+	if rooted > 0.0: icons.append(GameData.ELEMENTS["earth"]["color"])
+	if bloom > 0.0 or weak > 0.0: icons.append(GameData.ELEMENTS["flower"]["color"])
+	if airborne > 0.0: icons.append(GameData.ELEMENTS["wind"]["color"])
 	for i in icons.size():
 		draw_rect(Rect2(Vector2(-icons.size() * 2 + i * 4, top - 4), Vector2(3, 3)), icons[i])
 	if stun > 0.0:
 		draw_string(GameData.small_font, Vector2(-5, top - 6), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ffe14d"))
-	# 작은 체력바 (보스는 화면 위에 큰 바)
-	if kind != "boss" and hp < max_hp:
+	# 엘리트: 이름 + 껍질 칸 + 체력바
+	if kind == "elite":
+		var nm: String = "%s 가시박 왕" % ELITE_TRAITS[trait_id]
+		var w := GameData.small_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+		draw_string(GameData.small_font, Vector2(-w / 2, top - 14), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("ffb070"))
+		draw_rect(Rect2(-20, top - 10, 40, 3), Color("301018"))
+		draw_rect(Rect2(-20, top - 10, 40 * hp / max_hp, 3), Color("e04050"))
+		for i in 3:
+			draw_rect(Rect2(-9 + i * 7, top - 6, 5, 2), Color("e8e0c0") if i < shell else Color("40384a"))
+		return
+	# 작은 체력바 (보스는 화면 아래 큰 바)
+	if not kind in BOSS_KINDS and hp < max_hp:
 		draw_rect(Rect2(-radius, 4, radius * 2, 2), Color("301018"))
 		draw_rect(Rect2(-radius, 4, radius * 2 * hp / max_hp, 2), Color("e04050"))

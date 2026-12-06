@@ -201,9 +201,11 @@ func _draw() -> void:
 				tr2 = tr2 * Transform2D(0, Vector2(-1, 1), 0, Vector2.ZERO)
 			draw_set_transform_matrix(tr2)
 			var dtex: Texture2D = data["tex"]
-			var n := int(dtex.get_width() / 48)
+			var cell: int = data.get("cell", 48)       # v0.11: 큰 몬스터(64칸)도 같은 효과로
+			var feet: float = data.get("feet", 44.0)
+			var n := int(dtex.get_width() / cell)
 			var fr2 := mini(int(t * n), n - 1)
-			draw_texture_rect_region(dtex, Rect2(-24, -44, 48, 48), Rect2(fr2 * 48, 0, 48, 48), Color(1, 1, 1, 1.0 - maxf(t - 0.7, 0.0) / 0.3))
+			draw_texture_rect_region(dtex, Rect2(-cell / 2.0, -feet, cell, cell), Rect2(fr2 * cell, 0, cell, cell), Color(1, 1, 1, 1.0 - maxf(t - 0.7, 0.0) / 0.3))
 		"dust":
 			# 달리기 흙먼지: 발밑에서 작은 타원이 커지며 사라짐 (바닥에 그리므로 저절로 납작한 타원)
 			draw_circle(Vector2.ZERO, 1.5 + 3.5 * t, Color(col, 0.6 * (1.0 - t)))

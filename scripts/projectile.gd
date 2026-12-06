@@ -17,6 +17,13 @@ var life := 3.0
 var trail_t := 0.0
 var pierce := 0             # 꿰뚫을 수 있는 적 수 (0 = 첫 적에서 멈춤)
 var hit_list := []
+# v0.11 새 E 스킬용
+var boomerang := false      # 바람 칼날: 갔다가 주인공에게 되돌아옴
+var returning := false
+var pull := false           # 저승 사슬: 맞은 적을 끌어옴
+var patch := ""             # 서리 창: 멈춘 자리에 얼음 장판
+var weaken := false         # 꽃씨 탄: 맞은 적 약화
+var start_life := 0.0
 
 
 func setup(_main, pos: Vector2, _vel: Vector2, dmg: float, _team: String, _element: String) -> void:
@@ -29,10 +36,24 @@ func setup(_main, pos: Vector2, _vel: Vector2, dmg: float, _team: String, _eleme
 
 
 func _process(delta: float) -> void:
+	if start_life <= 0.0:
+		start_life = life
+	# 바람 칼날: 절반쯤 날아가면 방향을 돌려 주인공에게 돌아옴 (돌아올 때 또 맞힘)
+	if boomerang:
+		if not returning and life < start_life * 0.5:
+			returning = true
+			hit_list.clear()
+		if returning:
+			var to_p: Vector2 = main.player.position - position
+			vel = to_p.normalized() * vel.length()
+			life = maxf(life, 0.1)
+			if to_p.length() < 8.0:
+				queue_free()
+				return
 	position += vel * delta
 	life -= delta
 	# 방 밖, 또는 벽·소품(엄폐물)에 닿으면 멈춤. 낭떠러지 위는 날아서 지나감
-	if life <= 0.0 or not main.ARENA.grow(-2).has_point(position) or main.room_map.char_at(main.room_map.cell_of(position)) in ["#", "t", "T", "d", "h", "f", "w", "s", "G", "M", "H", "x", "P", "g"]:
+	if not boomerang and (life <= 0.0 or not main.ARENA.grow(-2).has_point(position) or main.room_map.char_at(main.room_map.cell_of(position)) in ["#", "t", "T", "d", "h", "f", "w", "s", "G", "M", "H", "x", "P", "g"]):
 		_hit()
 		return
 	if team == "player":
@@ -46,7 +67,13 @@ func _process(delta: float) -> void:
 				continue
 			if position.distance_to(e.position) < radius + e.radius:
 				if explode_radius <= 0.0:
-					main.player.strike(e, damage, element, vel.normalized() * (160.0 if element == "water" else 80.0))
+					var kb: Vector2 = vel.normalized() * (160.0 if element == "water" else 80.0)
+					if pull:
+						kb = (main.player.position - e.position).normalized() * 320.0
+						main.spawn_effect("bolt", Vector2.ZERO, {"points": [main.player.position, e.position], "color": GameData.ELEMENTS["dark"]["color"]})
+					main.player.strike(e, damage, element, kb)
+					if weaken and is_instance_valid(e):
+						e.weak = maxf(e.weak, 4.0)
 				hit_list.append(e)
 				if pierce > 0 and explode_radius <= 0.0:
 					pierce -= 1
@@ -54,7 +81,22 @@ func _process(delta: float) -> void:
 				_hit()
 				return
 	else:
+		# 빙벽에 막힘
+		for w in get_tree().get_nodes_in_group("ice_walls"):
+			if w.blocks(position):
+				main.spawn_effect("spark", position, {"color": GameData.ELEMENTS["ice"]["color"]})
+				queue_free()
+				return
 		var p = main.player
+		# 얼음 거울: 대시하는 순간 맞은 탄을 얼려 되돌림
+		if not p.dead and p.dash_time > 0.0 and p.lv("ice_mirror") > 0 and position.distance_to(p.position) < radius + Player.RADIUS + 6.0:
+			team = "player"
+			element = "ice"
+			vel = -vel * 1.6
+			damage = 10.0 * p.lv("ice_mirror") * p.power
+			life = 1.5
+			main.spawn_effect("ring", position, {"radius": 8.0, "color": GameData.ELEMENTS["ice"]["color"]})
+			return
 		if not p.dead and position.distance_to(p.position) < radius + Player.RADIUS:
 			p.take_damage(damage)
 			_hit()
@@ -69,6 +111,10 @@ func _process(delta: float) -> void:
 
 
 func _hit() -> void:
+	if patch == "ice":
+		var a := SkillArea.new()
+		a.setup_u(main, position, {"r": 22.0, "dur": 3.0, "tick": 0.6, "tdmg": 3.0 * main.player.power, "els": ["ice"], "color": GameData.ELEMENTS["ice"]["color"]})
+		main.add_effect_node(a)
 	if explode_radius > 0.0:
 		# 범위 폭발: 반경 안의 모든 적에게 피해
 		for e in get_tree().get_nodes_in_group("enemies"):
@@ -92,6 +138,11 @@ func _draw() -> void:
 		var sd: Vector2 = main.floor_dir_to_screen(vel).normalized()
 		var col := Color("bfe0ff") if element == "water" else Color("eef0ff")
 		var core := Color("3fa9ff") if element == "water" else Color("9fb0ff")
+		if element != "" and element != "water":
+			core = GameData.ELEMENTS[element]["color"]
+			col = core.lightened(0.4)
+		if boomerang:
+			sd = sd.rotated(Time.get_ticks_msec() * 0.03)   # 바람 칼날은 빙글빙글
 		draw_line(lift - sd * 7.0, lift + sd * 4.0, Color(col, 0.35), 4.0)
 		draw_line(lift - sd * 4.0, lift + sd * 4.0, core, 2.0)
 		draw_circle(lift + sd * 3.0, 2.0, col)

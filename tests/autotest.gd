@@ -21,6 +21,7 @@ var dev_boss := false
 var hug_done := false
 var motion_done := false
 var mago_shot := false
+var elem_done := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -137,6 +138,11 @@ func _process(delta: float) -> void:
 		for g in main.entities.get_children():
 			if g is Gate and (best == null or g.position.distance_to(p.position) < best.position.distance_to(p.position)):
 				best = g
+		# 엘리트 시험 (ELITE=1): 엘리트 문이 있으면 그 문으로
+		if OS.get_environment("ELITE") == "1":
+			for g in main.entities.get_children():
+				if g is Gate and g.reward.get("type", "") == "elite":
+					best = g
 		# 마고할미 시험 (MAGO=1): 문양이 있으면 문 대신 문양으로 감
 		if OS.get_environment("MAGO") == "1":
 			for g in main.entities.get_children():
@@ -265,6 +271,52 @@ func _process(delta: float) -> void:
 		return
 	if OS.get_environment("HUGTEST") == "1" and main.room == 1:
 		return
+	# 원소 8개 시험 (ELEMTEST=1): 첫 방에서 모든 축복 Lv5 + E 스킬 8종 + 궁극기 29개를 차례로 써 봄
+	if OS.get_environment("ELEMTEST") == "1" and main.room == 1 and not elem_done and enemies_now() > 0:
+		elem_done = true
+		p.hp = 9999.0
+		for id in GameData.BOONS.keys():
+			p.boons[id] = 5
+		print("ELEMTEST dash_max=", p.dash_max(), " crit=", p.crit_chance(), " range+", p.bonus("range"), " dash_dist+", p.bonus("dash_dist"))
+		var n_e := 0
+		for k in p.E_KINDS:
+			# 이 E 스킬을 "가장 나중에 고른 것"으로 만들기
+			var lvk: int = p.boons[k]
+			p.boons.erase(k)
+			p.boons[k] = lvk
+			p.e_cd = 0.0
+			p.cast_e()
+			p.q_cd = 0.0
+			p.cast_q()
+			n_e += 1
+			await get_tree().create_timer(0.4).timeout
+			_refill()
+		print("ELEMTEST e/q kinds ", n_e)
+		var n_u := 0
+		for key in GameData.ULTIMATES.keys():
+			p.ult = key
+			p.ult_level = 3
+			p.ult_cd = 0.0
+			p.cast_ult()
+			n_u += 1
+			await get_tree().create_timer(0.7).timeout
+			_refill()
+			if n_u % 6 == 0:
+				await _shot("ult_" + key.replace("+", "_"))
+		print("ELEMTEST ults ", n_u, " enemies=", enemies_now())
+		# 진화 확인
+		p.ult = "fire+ice"
+		p.ult_level = 5
+		main.stage = 5
+		main.check_ult_evolve()
+		print("ELEMTEST evolve -> ", p.ult)
+		main.stage = 1
+		get_tree().quit()
+		return
+	if OS.get_environment("ELEMTEST") == "1":
+		if main.room == 1:
+			p.hp = 9999.0
+		return
 	# 개발자 모드 도구 시험 (DEVTEST=1): 첫 방에서 도구를 차례로 눌러 봄
 	if OS.get_environment("DEVTEST") == "1" and main.room == 1 and not dev_done:
 		dev_done = true
@@ -310,6 +362,17 @@ func _process(delta: float) -> void:
 	if t > 600:
 		print("TIMEOUT room=", main.room)
 		get_tree().quit()
+
+func enemies_now() -> int:
+	return get_tree().get_nodes_in_group("enemies").size()
+
+
+# 시험 중 적이 다 쓰러지면 다시 채움
+func _refill() -> void:
+	if enemies_now() < 3:
+		for k in ["slime", "brute", "archer", "crow"]:
+			main.spawn_enemy(k, main.room_map.random_free_spot(main.player.position, 30.0, 80.0))
+
 
 func _shot(tag: String) -> void:
 	last_shot = t

@@ -48,6 +48,13 @@ var walk_time := 0.0
 var dead := false
 var dash_attack_window := 0.0   # 대시 직후 이 시간 안에 공격하면 "대시 공격"
 var hazard_tick := 0.0          # 불씨 바닥 피해 간격
+# v0.11 새 원소 강화용
+var recent_dash := 0.0          # 바람 가르기: 대시 직후 평타 강화 시간
+var unseen := 0.0               # 그림자 걸음: 적이 못 보는 시간
+var shadow_ready := false       # 그림자 걸음: 다음 평타 강화
+var hurt_recent := 0.0          # 땅 찍기: 막거나 맞은 직후
+var dodge_t := 0.0              # 모래 폭풍: 공격을 50% 피함
+var trail_t := 0.0              # 꽃길 걸음 간격
 
 # 원소 강화(축복)와 스킬
 var boons := {}               # 가진 강화와 레벨 예: {"fire_slash": 2}
@@ -215,6 +222,10 @@ func reset_stats() -> void:
 	shield = 0
 	invuln = 0.0
 	dead = false
+	recent_dash = 0.0
+	unseen = 0.0
+	shadow_ready = false
+	dodge_t = 0.0
 	play_anim("idle")
 
 
@@ -245,22 +256,48 @@ func ult_ready_key() -> String:
 	return ""
 
 
+# v0.11: 평타에 원소를 묻히는 축복들. 여러 개면 나중에 고른 것이 우선
+const ATTACK_EL := {"fire_slash": "fire", "wave_slash": "water", "frost_slash": "ice", "mark_slash": "dark", "petal_slash": "flower"}
+const E_KINDS := ["fire_ball", "bolt_spear", "water_arrow", "wind_blade", "frost_spear", "soul_chain", "thorn_vine", "seed_shot"]
+
+
+# 가진 강화를 "나중에 고른 순서"로 (딕셔너리는 넣은 순서를 기억함)
+func _recent_ids() -> Array:
+	var keys := boons.keys()
+	keys.reverse()
+	return keys
+
+
 func attack_element() -> String:
-	if lv("fire_slash") > 0: return "fire"
-	if lv("wave_slash") > 0: return "water"
+	for id in _recent_ids():
+		if ATTACK_EL.has(id):
+			return ATTACK_EL[id]
 	return ""
 
 
-# E 발사 스킬이 지금 무엇인지
+# Q 회전 베기의 원소: Q를 바꾸는 축복 중 가장 나중 것, 없으면 평타 원소
+func q_element() -> String:
+	for id in _recent_ids():
+		if GameData.BOONS[id]["slot"] == "q":
+			return GameData.BOONS[id]["el"]
+	return attack_element()
+
+
+# E 발사 스킬이 지금 무엇인지 (가장 나중에 고른 E 강화)
 func e_kind() -> String:
-	if lv("fire_ball") > 0: return "fire_ball"
-	if lv("bolt_spear") > 0: return "bolt_spear"
-	if lv("water_arrow") > 0: return "water_arrow"
+	for id in _recent_ids():
+		if id in E_KINDS:
+			return id
 	return "moon_blade"
 
 
+# 보조 능력치 합계 (crit / range / dash_dist)
+func bonus(key: String) -> float:
+	return GameData.bonus_sum(boons, key)
+
+
 func crit_chance() -> float:
-	return BASE_CRIT + 0.08 * lv("sun_crit")
+	return BASE_CRIT + bonus("crit") / 100.0
 
 
 # 피해 하나를 계산 (치명타 판정 포함). [피해, 치명타인가]
@@ -288,6 +325,10 @@ func _process(delta: float) -> void:
 	q_cd = max(q_cd - delta, 0.0)
 	e_cd = max(e_cd - delta, 0.0)
 	ult_cd = max(ult_cd - delta, 0.0)
+	recent_dash = max(recent_dash - delta, 0.0)
+	unseen = max(unseen - delta, 0.0)
+	hurt_recent = max(hurt_recent - delta, 0.0)
+	dodge_t = max(dodge_t - delta, 0.0)
 
 	# --- 이동 입력 ---
 	var move_screen := Input.get_vector("move_left", "move_right", "move_up", "move_down")
@@ -310,7 +351,7 @@ func _process(delta: float) -> void:
 	if dash_time > 0.0:
 		dash_time -= delta
 		# 대시: 벽·조형물은 못 뚫지만 낭떠러지 위는 날아서 건너감
-		position = main.room_map.sweep(position, main.clamp_to_arena(position + dash_dir * DASH_SPEED * delta, RADIUS + 2), RADIUS, true)
+		position = main.room_map.sweep(position, main.clamp_to_arena(position + dash_dir * DASH_SPEED * (1.0 + bonus("dash_dist") / 100.0) * delta, RADIUS + 2), RADIUS, true)
 		_dash_trail(old)
 		# 대시가 끝나는데 아직 낭떠러지 위라면 땅에 닿을 때까지 조금 더 날아감
 		if dash_time <= 0.0 and main.room_map.is_gap(position):
@@ -325,7 +366,7 @@ func _process(delta: float) -> void:
 			_dash_end()
 	else:
 		var slow := 0.25 if anim.begins_with("attack") and anim_lock > 0.0 else 1.0   # 휘두르는 동안은 거의 멈춤
-		position += move * speed * slow * delta
+		position += move * speed * (1.0 + 0.06 * lv("back_wind")) * slow * delta
 
 	# 벽·소품·낭떠러지에 막힘 + 방 밖으로 못 나감 (대시 중에는 위에서 따로 처리)
 	if dash_time <= 0.0:
@@ -347,11 +388,11 @@ func _process(delta: float) -> void:
 		dash_recharge -= delta
 		if dash_recharge <= 0.0:
 			dash_charges += 1
-			dash_recharge = dash_cooldown * 1.6
+			dash_recharge = dash_cooldown * (1.0 - 0.1 * lv("tail_step")) * 1.6
 	if Input.is_action_just_pressed("dash") and dash_cd <= 0.0 and dash_charges > 0:
 		dash_charges -= 1
 		if dash_charges == dash_max() - 1:
-			dash_recharge = dash_cooldown * 1.6
+			dash_recharge = dash_cooldown * (1.0 - 0.1 * lv("tail_step")) * 1.6
 		dash_dir = move.normalized() if move.length() > 0.1 else facing
 		dash_time = DASH_TIME
 		dash_cd = 0.18   # 연속 대시 사이 최소 간격
@@ -403,6 +444,9 @@ func _process(delta: float) -> void:
 func strike(e, dmg: float, element: String, knock: Vector2, can_crit := true) -> void:
 	var r := roll(dmg) if can_crit else [dmg, false]
 	e.take_hit(r[0], element, knock, true, r[1])
+	# 보름달: 치명타는 냉기 1 추가
+	if r[1] and lv("full_moon") > 0 and is_instance_valid(e) and e.hp > 0.0:
+		e.add_chill(1)
 
 
 # 부서지는 것(항아리·상자)도 맞히기
@@ -466,7 +510,7 @@ func _melee_hit(step: int, aim: Vector2) -> void:
 	var attack_step := step
 	var damages := [10.0, 10.0, 18.0]
 	var ranges := [36.0, 36.0, 44.0]   # v0.7: 범위 넓힘 (칼이 적에게 닿지 않던 문제)
-	var range_mult: float = weapon["reach"] * (1.0 + 0.2 * lv("sun_edge"))
+	var range_mult: float = weapon["reach"] * (1.0 + bonus("range") / 100.0)
 	var dmg: float = damages[attack_step] * power * weapon["dmg"]
 	var reach: float = ranges[attack_step] * range_mult
 	var knock := (45.0 if attack_step < 2 else 240.0)   # 1·2타는 살짝만 밀어서 다음 타도 맞게 * (1.0 + 0.4 * lv("wave_slash"))
@@ -485,9 +529,21 @@ func _melee_hit(step: int, aim: Vector2) -> void:
 			var extra := 1.0
 			if e.wet > 0.0 and lv("spring_slash") > 0:
 				extra += 0.25 * lv("spring_slash")
+			if e.airborne > 0.0:
+				extra += 0.2 * lv("gust_slash")      # 돌풍 베기: 띄운 적
+			if e.frozen > 0.0:
+				extra += 0.2 * lv("moon_edge")       # 달빛 베기: 빙결된 적
+			if e.hp < e.max_hp * 0.3:
+				extra += 0.15 * lv("reaper_edge")    # 저승 낫: 체력 30% 이하
+			if recent_dash > 0.0:
+				extra += 0.12 * lv("swift_cut")      # 바람 가르기: 대시 직후
+			if shadow_ready:
+				extra += 0.15 * lv("shadow_step")    # 그림자 걸음: 다음 평타
 			strike(e, dmg * extra, el, d.normalized() * knock)
 			hit_list.append(e)
 	_hit_breakables(position, reach, aim, weapon["arc"])
+	if hit_list.size() > 0:
+		shadow_ready = false
 	# 번개 튀는 베기: 맞은 적 근처의 다른 적에게 번개
 	if lv("chain_slash") > 0 and hit_list.size() > 0:
 		var from = hit_list[0]
@@ -508,6 +564,19 @@ func _melee_hit(step: int, aim: Vector2) -> void:
 				if is_instance_valid(e):
 					main.spawn_effect("bolt", Vector2.ZERO, {"points": [e.position, e.position], "sky": true, "color": GameData.ELEMENTS["lightning"]["color"]})
 					e.call_deferred("take_hit", 10.0 * lv("thunder_hit") * power, "lightning", Vector2.ZERO)
+		if lv("gust_slash") > 0:   # 돌풍 베기: 3타째 적을 띄움 (부유)
+			for e in hit_list:
+				if is_instance_valid(e):
+					e.call_deferred("take_hit", 3.0 * power, "wind", Vector2.ZERO, false)
+			main.spawn_effect("spin", position, {"radius": reach, "color": GameData.ELEMENTS["wind"]["color"]})
+		if lv("vine_slash") > 0:   # 덩굴 베기: 근처 적 Lv명을 묶음
+			var near := get_tree().get_nodes_in_group("enemies").filter(func(e): return e.position.distance_to(position) < reach + 30.0)
+			near.sort_custom(func(a, b): return a.position.distance_to(position) < b.position.distance_to(position))
+			for e in near.slice(0, lv("vine_slash")):
+				e.call_deferred("take_hit", 3.0 * power, "earth", Vector2.ZERO, false)
+				main.spawn_effect("ring", e.position, {"radius": e.radius + 4.0, "color": GameData.ELEMENTS["earth"]["color"]})
+		if lv("seed_plant") > 0:   # 씨앗 심기
+			plant_seed(position + aim * reach * 0.7, 10.0 * lv("seed_plant") * power)
 		if lv("heat_blow") > 0:
 			var c: Vector2 = position + aim * reach * 0.7
 			main.spawn_effect("burst", c, {"radius": 24.0, "color": Color("ff8a3a")})
@@ -561,7 +630,7 @@ func cast_q() -> void:
 	if q_cd > 0.0:
 		return
 	q_cd = Q_COOLDOWN
-	var el := attack_element()
+	var el := q_element()
 	var col: Color = Color("dfe8ff") if el == "" else GameData.ELEMENTS[el]["color"]
 	if GameData.weapon == "spear":
 		# 저승창: 앞으로 크게 돌진하며 찌르기
@@ -576,18 +645,38 @@ func cast_q() -> void:
 		play_anim("attack2", true)
 	else:
 		# 월광검: 360도 회전 베기
-		var r := 40.0 * (1.0 + 0.2 * lv("sun_edge") + 0.2 * lv("whirl_spin"))
-		if lv("whirl_spin") > 0:
-			el = "water"
-			col = GameData.ELEMENTS["water"]["color"]
+		var r := 40.0 * (1.0 + bonus("range") / 100.0 + 0.2 * lv("whirl_spin") + 0.2 * lv("whirl_gather") + 0.2 * lv("petal_spin"))
+		var qdmg := 20.0 * power * (1.0 + 0.2 * lv("chain_spin"))
+		if hurt_recent > 0.0:
+			qdmg *= 1.0 + 0.2 * lv("rock_slam")   # 땅 찍기: 막거나 맞은 직후면 더 셈
+		var gather := position + aim * 24.0     # 회오리 회전: 적을 모을 자리
 		for e in get_tree().get_nodes_in_group("enemies"):
 			var d: Vector2 = e.position - position
 			if d.length() < r + e.radius:
 				# 소용돌이 회전이면 밖으로 밀지 않고 안으로 끌어당김
 				var kb := d.normalized() * (-160.0 if lv("whirl_spin") > 0 else 260.0)
-				strike(e, 20.0 * power, el, kb)
+				if lv("whirl_gather") > 0:
+					kb = (gather - e.position) * 4.0
+				strike(e, qdmg, el, kb)
+				if not is_instance_valid(e) or e.hp <= 0.0:
+					continue
 				if lv("thunder_spin") > 0:
 					e.stun = max(e.stun, 0.06 * lv("thunder_spin") * 10.0)
+				if lv("chain_spin") > 0:
+					e.rooted = max(e.rooted, 0.8)    # 사슬 휘두르기: 잠깐 묶음
+				if lv("petal_spin") > 0:
+					e.bloom = 4.0                     # 꽃잎 회오리: 개화
+		if lv("rock_slam") > 0:   # 땅 찍기: 바깥쪽으로 퍼지는 충격파
+			var r2 := r * 1.5
+			for e in get_tree().get_nodes_in_group("enemies"):
+				var d2: Vector2 = e.position - position
+				if d2.length() >= r + e.radius and d2.length() < r2 + e.radius:
+					strike(e, qdmg * 0.6, "earth", d2.normalized() * 120.0)
+			main.spawn_effect("ring", position, {"radius": r2, "color": GameData.ELEMENTS["earth"]["color"]})
+		if lv("ice_wall") > 0:   # 빙벽 세우기
+			var w := SkillArea.new()
+			w.setup_wall(main, position + aim * 30.0, aim, 3 + int(lv("ice_wall") * 20 / 20))
+			main.add_effect_node(w)
 		_hit_breakables(position, r, aim, 180.0)
 		main.spawn_effect("spin", position, {"radius": r, "color": col})
 		if lv("thunder_spin") > 0:
@@ -635,6 +724,44 @@ func cast_e() -> void:
 			p.pierce = 3
 			main.add_entity(p)
 			Sfx.play("water")
+		"wind_blade":   # 바람 칼날: 갔다가 되돌아옴, 모두 꿰뚫음
+			e_cd = 1.2
+			var p := Projectile.new()
+			p.setup(main, position + aim * 8.0, aim * 230.0, 11.0 * power * (1.0 + 0.25 * (lv("wind_blade") - 1)), "player", "wind")
+			p.boomerang = true
+			p.pierce = 99
+			p.life = 1.1
+			main.add_entity(p)
+			Sfx.play("swing", 0.0)
+		"frost_spear":   # 서리 창: 꽂힌 자리에 얼음 장판
+			e_cd = 1.4
+			var p := Projectile.new()
+			p.setup(main, position + aim * 8.0, aim * 250.0, 14.0 * power * (1.0 + 0.25 * (lv("frost_spear") - 1)), "player", "ice")
+			p.patch = "ice"
+			main.add_entity(p)
+			Sfx.play("water")
+		"soul_chain":   # 저승 사슬: 맞은 적을 끌어옴
+			e_cd = 1.3
+			var p := Projectile.new()
+			p.setup(main, position + aim * 8.0, aim * 260.0, 12.0 * power * (1.0 + 0.25 * (lv("soul_chain") - 1)), "player", "dark")
+			p.pull = true
+			main.add_entity(p)
+			Sfx.play("swing", 0.0)
+		"thorn_vine":   # 가시 덩굴: 땅을 따라 뻗으며 묶음
+			e_cd = 1.5
+			var dmg := 10.0 * power * (1.0 + 0.25 * (lv("thorn_vine") - 1))
+			for i in 7:
+				var a := SkillArea.new()
+				a.setup_u(main, main.clamp_to_arena(position + aim * (16.0 + i * 16.0), 4), {"r": 12.0, "delay": 0.05 + i * 0.05, "dmg": dmg, "els": ["earth"], "color": GameData.ELEMENTS["earth"]["color"], "quiet": true})
+				main.add_effect_node(a)
+			Sfx.play("heavy", 0.0)
+		"seed_shot":   # 꽃씨 탄: 맞은 적 약화 + 개화
+			e_cd = 1.1
+			var p := Projectile.new()
+			p.setup(main, position + aim * 8.0, aim * 240.0, 10.0 * power * (1.0 + 0.25 * (lv("seed_shot") - 1)), "player", "flower")
+			p.weaken = true
+			main.add_entity(p)
+			Sfx.play("shoot", 0.0)
 		_:
 			# 월광 표창 (원소 없음): 빠르게 날아가 적 하나를 꿰뚫음
 			e_cd = 1.0
@@ -688,6 +815,8 @@ func cast_ult() -> void:
 	main.hitstop(0.1)
 	main.spawn_effect("ring", position, {"radius": 60.0, "color": info["color"]})
 	Sfx.play("boom")
+	var E := GameData.ELEMENTS
+	var front: Vector2 = main.clamp_to_arena(position + aim * 50.0, 0)
 	match ult:
 		"fire+lightning":
 			# 천벌의 화살: 적 위치(없으면 주변)에 불벼락 화살 8발
@@ -703,16 +832,156 @@ func cast_ult() -> void:
 				main.add_effect_node(a)
 		"fire+water":
 			var a := SkillArea.new()
-			a.setup_cloud(main, main.clamp_to_arena(position + aim * 50.0, 0), 62.0, 6.0 * m, 4.0, 25.0 * m)
+			a.setup_cloud(main, front, 62.0, 6.0 * m, 4.0, 25.0 * m)
 			main.add_effect_node(a)
 		"lightning+water":
 			var a := SkillArea.new()
 			a.setup_tide(main, position, 160.0, 28.0 * m)
 			main.add_effect_node(a)
+		# ----- v0.11 새 조합 궁극기 25개 (모양 4가지를 섞어 만듦: 내리꽂기 / 줄 / 장판 / 퍼지는 원) -----
+		"fire+ice":   # 해달 가르기: 십자로 불·얼음이 번갈아 터짐
+			for k in 2:
+				_ult_line(aim.rotated(PI / 2.0 * k), 140.0, 8, 18.0, 22.0 * m, [["fire"], ["ice"]], info["color"])
+				_ult_line(-aim.rotated(PI / 2.0 * k), 140.0, 8, 18.0, 22.0 * m, [["ice"], ["fire"]], info["color"])
+		"fire+wind":   # 불바람 회오리: 적을 쫓아다니는 불 회오리
+			_ult_zone(front, {"r": 30.0, "dur": 5.0, "tick": 0.3, "tdmg": 7.0 * m, "els": ["fire"], "follow": 70.0, "pull": 60.0, "color": info["color"], "swirl": true})
+		"dark+fire":   # 저승불: 적마다 저승표를 찍고 도깨비불이 터짐
+			_ult_strikes(10, 26.0, 26.0 * m, ["dark", "fire"], info["color"], 0.35)
+		"earth+fire":   # 한라 분화: 앞쪽 일직선으로 용암
+			_ult_line(aim, 190.0, 9, 22.0, 34.0 * m, [["earth", "fire"]], info["color"])
+		"fire+flower":   # 멸망꽃: 꽃을 피운 뒤 불꽃으로 터뜨림 (꽃불)
+			_ult_wave(140.0, 6.0 * m, ["flower"], info["color"], 0.0)
+			_ult_strikes(10, 30.0, 30.0 * m, ["fire"], info["color"], 0.9)
+		"lightning+wind":   # 뇌전 돌풍: 번개가 되어 적 사이를 연달아 돌진
+			var path := [position]
+			var hit := []
+			for i in 6:
+				var best = null
+				for e in get_tree().get_nodes_in_group("enemies"):
+					if e in hit:
+						continue
+					if best == null or e.position.distance_to(path[-1]) < best.position.distance_to(path[-1]):
+						best = e
+				if best == null:
+					break
+				hit.append(best)
+				path.append(best.position)
+				var a := SkillArea.new()
+				a.setup_u(main, best.position, {"r": 24.0, "delay": 0.06 * (i + 1), "dmg": 30.0 * m, "els": ["wind", "lightning"], "color": info["color"]})
+				main.add_effect_node(a)
+			if path.size() > 1:
+				main.spawn_effect("bolt", Vector2.ZERO, {"points": path, "color": info["color"], "life": 0.5})
+				position = main.room_map.resolve(position, main.clamp_to_arena(path[-1] - aim * 10.0, RADIUS + 2), RADIUS)
+			invuln = max(invuln, 0.6)
+		"ice+lightning":   # 우박 벼락
+			_ult_rain(14, 120.0, 22.0, 20.0 * m, ["ice", "lightning"], info["color"])
+		"dark+lightning":   # 강림의 쇠사슬: 끌어모은 뒤 내리침
+			_ult_zone(front, {"r": 80.0, "dur": 1.2, "tick": 0.2, "tdmg": 2.0 * m, "els": ["dark"], "pull": 220.0, "color": info["color"]})
+			var a := SkillArea.new()
+			a.setup_u(main, front, {"r": 50.0, "delay": 1.25, "dmg": 50.0 * m, "els": ["lightning"], "color": info["color"], "sky": true})
+			main.add_effect_node(a)
+		"earth+lightning":   # 벼락 장승: 끌어당기며 계속 감전
+			_ult_zone(front, {"r": 60.0, "dur": 5.0, "tick": 0.5, "tdmg": 9.0 * m, "els": ["earth", "lightning"], "pull": 70.0, "color": info["color"], "totem": true})
+		"flower+lightning":   # 번개꽃: 적마다 꽃이 피고 옆으로 번개
+			_ult_strikes(8, 22.0, 18.0 * m, ["flower", "lightning"], info["color"], 0.2)
+			_chain_lightning(16.0 * m, 8)
+		"water+wind":   # 용오름: 물기둥이 띄웠다 떨어뜨림
+			_ult_zone(front, {"r": 50.0, "dur": 3.0, "tick": 0.6, "tdmg": 10.0 * m, "els": ["water", "wind"], "pull": 120.0, "color": info["color"], "swirl": true})
+		"ice+water":   # 얼음 바다: 적시고 바로 얼림
+			_ult_wave(160.0, 26.0 * m, ["water", "ice"], info["color"], 80.0)
+		"dark+water":   # 저승 강물: 검은 물살이 휩쓸며 저승표
+			_ult_line(aim, 180.0, 8, 30.0, 18.0 * m, [["water", "dark"]], info["color"], 160.0)
+		"earth+water":   # 진흙 늪: 묶고 느리게
+			_ult_zone(front, {"r": 64.0, "dur": 5.0, "tick": 0.5, "tdmg": 6.0 * m, "els": ["water", "earth"], "color": info["color"]})
+		"flower+water":   # 환생꽃 비: 나는 회복, 적은 젖고 약해짐
+			_ult_zone(position, {"r": 90.0, "dur": 4.0, "tick": 0.5, "tdmg": 5.0 * m, "els": ["water", "flower"], "weak": true, "heal": 3.0, "follow_player": true, "color": info["color"]})
+		"ice+wind":   # 눈보라: 넓게 따라다니며 점점 얼림
+			_ult_zone(position, {"r": 100.0, "dur": 5.0, "tick": 0.5, "tdmg": 6.0 * m, "els": ["ice", "wind"], "follow_player": true, "color": info["color"], "swirl": true})
+		"dark+wind":   # 귀신 바람: 끌어당기고 겁먹게 (기절)
+			_ult_wave(150.0, 18.0 * m, ["dark"], info["color"], -200.0, 1.5)
+		"earth+wind":   # 모래 폭풍: 나는 잘 피하고 적은 앞을 못 봄
+			dodge_t = 5.0
+			_ult_zone(position, {"r": 90.0, "dur": 5.0, "tick": 0.5, "tdmg": 5.0 * m, "els": ["earth"], "stun": 0.4, "follow_player": true, "color": info["color"], "swirl": true})
+		"flower+wind":   # 꽃보라: 밀어내고 나를 감쌈
+			shield += 1
+			_ult_wave(140.0, 22.0 * m, ["flower", "wind"], info["color"], 260.0)
+		"dark+ice":   # 월식: 어둠 속에서 얼고, 깨질 때 큰 피해
+			_ult_wave(150.0, 14.0 * m, ["dark", "ice", "ice", "ice"], info["color"], 0.0)
+			main.spawn_effect("burst", position, {"radius": 150.0, "color": Color(0.1, 0.05, 0.2), "life": 0.8})
+		"earth+ice":   # 서리 가시: 세 줄로 얼음 가시
+			for k in [-0.35, 0.0, 0.35]:
+				_ult_line(aim.rotated(k), 150.0, 7, 16.0, 26.0 * m, [["ice", "earth"]], info["color"])
+		"flower+ice":   # 서리꽃: 얼음꽃에 가둠
+			_ult_strikes(8, 28.0, 24.0 * m, ["flower", "ice", "ice", "ice"], info["color"], 0.3)
+		"dark+earth":   # 저승 문: 빨아들임
+			_ult_zone(front, {"r": 70.0, "dur": 4.0, "tick": 0.3, "tdmg": 7.0 * m, "els": ["dark"], "pull": 160.0, "color": info["color"], "swirl": true})
+		"dark+flower":   # 싸움꽃: 적들이 서로 싸움
+			_ult_wave(160.0, 10.0 * m, ["flower", "dark"], info["color"], 0.0, 0.0, 5.0)
+		"earth+flower":   # 자청비 꽃밭: 묶고 꽃이 지킴
+			_ult_zone(position, {"r": 80.0, "dur": 6.0, "tick": 0.6, "tdmg": 7.0 * m, "els": ["earth", "flower"], "color": info["color"]})
+		"eclipse":   # 일월합벽 (최종 진화): 화면 전체 일식, 걸린 상태 반응이 한 번에 터짐
+			main.spawn_effect("burst", position, {"radius": 400.0, "color": Color(0.05, 0.02, 0.08), "life": 1.2})
+			for e in get_tree().get_nodes_in_group("enemies"):
+				var a := SkillArea.new()
+				a.setup_u(main, e.position, {"r": 30.0, "delay": 0.6, "dmg": 60.0 * m, "els": ["fire", "ice", "lightning", "water", "dark", "lightning"], "color": info["color"], "sky": true})
+				main.add_effect_node(a)
+			invuln = max(invuln, 1.0)
+
+
+# ----- 궁극기 모양 도우미 -----
+# 적 위치(없으면 앞쪽 주변)에 n번 내리꽂기
+func _ult_strikes(n: int, r: float, dmg: float, els: Array, col: Color, delay: float) -> void:
+	var enemies := get_tree().get_nodes_in_group("enemies")
+	for i in n:
+		var target: Vector2 = position + aim * 50.0 + Vector2(randf_range(-40, 40), randf_range(-30, 30))
+		if enemies.size() > 0:
+			target = enemies[i % enemies.size()].position
+		var a := SkillArea.new()
+		a.setup_u(main, main.clamp_to_arena(target, 0), {"r": r, "delay": delay + i * 0.08, "dmg": dmg, "els": els, "color": col, "sky": true})
+		main.add_effect_node(a)
+
+
+# 주변 아무 데나 n번 쏟아짐 (우박 등)
+func _ult_rain(n: int, spread: float, r: float, dmg: float, els: Array, col: Color) -> void:
+	for i in n:
+		var target: Vector2 = position + Vector2(randf_range(-spread, spread), randf_range(-spread, spread))
+		var a := SkillArea.new()
+		a.setup_u(main, main.clamp_to_arena(target, 0), {"r": r, "delay": 0.2 + i * 0.07, "dmg": dmg, "els": els, "color": col, "sky": true})
+		main.add_effect_node(a)
+
+
+# 한 줄로 차례차례 터짐. els_cycle = 칸마다 번갈아 쓸 원소 묶음
+func _ult_line(dir: Vector2, length: float, n: int, r: float, dmg: float, els_cycle: Array, col: Color, knock: float = 0.0) -> void:
+	for i in n:
+		var pos: Vector2 = position + dir * (20.0 + (length - 20.0) * i / maxf(n - 1, 1))
+		var a := SkillArea.new()
+		a.setup_u(main, main.clamp_to_arena(pos, 0), {"r": r, "delay": 0.05 + i * 0.06, "dmg": dmg, "els": els_cycle[i % els_cycle.size()], "color": col, "knock": knock, "kdir": dir})
+		main.add_effect_node(a)
+
+
+# 머무는 장판
+func _ult_zone(pos: Vector2, opts: Dictionary) -> void:
+	var a := SkillArea.new()
+	a.setup_u(main, pos, opts)
+	main.add_effect_node(a)
+
+
+# 주인공에서 퍼지는 원 (knock < 0 이면 끌어당김)
+func _ult_wave(r: float, dmg: float, els: Array, col: Color, knock: float, stun: float = 0.0, confuse: float = 0.0) -> void:
+	var a := SkillArea.new()
+	a.setup_u(main, position, {"r": r, "wave": true, "dmg": dmg, "els": els, "color": col, "knock": knock, "stun": stun, "confuse": confuse})
+	main.add_effect_node(a)
 
 
 # ===== 대시에 붙는 강화 =====
 func _dash_trail(old: Vector2) -> void:
+	if lv("flower_path") > 0:   # 꽃길 걸음: 지나간 자리에 꽃
+		trail_t -= get_process_delta_time()
+		if trail_t <= 0.0:
+			trail_t = 0.06
+			var fa := SkillArea.new()
+			fa.setup_u(main, position, {"r": 10.0, "dur": 2.0, "tick": 0.5, "tdmg": 2.0 * lv("flower_path") * power, "els": ["flower"], "weak": true, "color": GameData.ELEMENTS["flower"]["color"]})
+			main.add_effect_node(fa)
 	if lv("flame_dash") > 0 and randf() < 0.5:
 		var a := SkillArea.new()
 		a.setup_embers(main, position, 10.0, 6.0 * lv("flame_dash") * power, 1.5)
@@ -725,6 +994,14 @@ func _dash_trail(old: Vector2) -> void:
 
 
 func _dash_end() -> void:
+	recent_dash = 0.6
+	if lv("shadow_step") > 0:   # 그림자 걸음: 1초 동안 적이 못 봄 + 다음 평타 강화
+		unseen = 1.0
+		shadow_ready = true
+		main.spawn_effect("ring", position, {"radius": 18.0, "color": GameData.ELEMENTS["dark"]["color"]})
+	if lv("seed_dash") > 0:     # 씨앗 뿌리기: 대시 자리에 씨앗 3개
+		for i in 3:
+			plant_seed(position + Vector2.RIGHT.rotated(TAU * i / 3.0 + randf()) * 12.0, 6.0 * lv("seed_dash") * power)
 	var n := lv("mist_step")
 	if n <= 0:
 		return
@@ -736,9 +1013,23 @@ func _dash_end() -> void:
 	main.spawn_effect("ring", position, {"radius": r, "color": GameData.ELEMENTS["water"]["color"]})
 
 
+# 씨앗 하나 심기: 2초 뒤 터짐 (대지 피해 + 새싹 회복)
+func plant_seed(pos: Vector2, dmg: float) -> void:
+	var a := SkillArea.new()
+	a.setup_u(main, main.clamp_to_arena(pos, 4), {"r": 26.0, "delay": 2.0, "dmg": dmg, "els": ["earth"], "color": GameData.ELEMENTS["earth"]["color"], "seed": true,
+		"heal_burst": 3.0 * lv("sprout")})
+	main.add_effect_node(a)
+
+
 # ===== 피해 받기 =====
 func take_damage(amount: float, from_floor := false) -> void:
 	if invuln > 0.0 or dead:
+		return
+	hurt_recent = 1.5
+	# 모래 폭풍 속에서는 절반 확률로 피함
+	if dodge_t > 0.0 and not from_floor and randf() < 0.5:
+		invuln = 0.3
+		main.spawn_effect("text", position, {"text": "회피", "color": Color("e0c890")})
 		return
 	# 물 장막이 있으면 피해 대신 장막이 터짐
 	if shield > 0 and not from_floor:
@@ -757,6 +1048,7 @@ func take_damage(amount: float, from_floor := false) -> void:
 		return
 	if main.curse_on("dmg_up"):
 		amount *= 1.25   # 마고할미 저주: 받는 피해 +25%
+	amount *= maxf(0.4, 1.0 - 0.06 * lv("stone_skin"))   # 돌 피부
 	hp -= amount
 	hurt_flash = 0.25
 	if from_floor:
@@ -808,7 +1100,7 @@ func heal(amount: float) -> void:
 
 # 대시 최대 횟수 (마고할미 저주 "대시 1번만"이면 1)
 func dash_max() -> int:
-	return 1 if main.curse_on("dash_one") else max_dash
+	return 1 if main.curse_on("dash_one") else max_dash + GameData.dash_count_bonus(boons)
 
 
 # 지금 칸의 찌그러짐 값: x = 가로 배율, y = 세로 배율, z = 앞으로 내미는 픽셀

@@ -31,11 +31,11 @@ const MAX_ROOMS := 7          # 방 6개 + 보스 방
 # 방마다 나오는 웨이브 목록. 웨이브 하나 = 등장하는 적 종류 목록
 const ROOM_WAVES := [
 	[["slime", "slime", "slime"], ["slime", "slime", "archer"]],
-	[["slime", "slime", "archer", "archer"], ["brute", "slime", "slime"]],
-	[["brute", "archer", "slime", "slime"], ["archer", "archer", "slime", "slime"]],
-	[["brute", "archer", "archer", "slime"], ["brute", "brute", "slime", "slime", "archer"]],
-	[["archer", "archer", "archer", "brute"], ["brute", "brute", "slime", "slime", "slime"]],
-	[["brute", "brute", "archer", "archer"], ["brute", "archer", "archer", "slime", "slime", "slime"]],
+	[["slime", "slime", "archer", "crow"], ["brute", "slime", "slime"]],
+	[["brute", "archer", "slime", "vinehand"], ["archer", "crow", "crow", "slime"]],
+	[["brute", "archer", "crow", "slime", "vinehand"], ["brute", "brute", "slime", "slime", "archer"]],
+	[["archer", "archer", "crow", "brute", "vinehand"], ["brute", "brute", "crow", "slime", "slime"]],
+	[["brute", "crow", "archer", "archer", "vinehand"], ["brute", "archer", "crow", "slime", "slime", "vinehand"]],
 	[["boss"]],
 ]
 
@@ -69,6 +69,11 @@ var curses := {}                 # 걸린 저주: 이름 -> 남은 방 수 (-1 =
 var mago_queue: Array = []       # 마고할미 보상으로 연달아 고를 것들 (원소·축복)
 var in_mago := false             # 지금 마고할미 방에 있는지
 var extra_gate_stage := 0        # 이 스테이지 동안 보상 문 +1
+# v0.11 엘리트(중간 보스) 문
+const ELITE_CHANCE := 0.30       # 2~4번 방을 깬 뒤 이 확률로 엘리트 문이 하나 섞임
+const ELITE_WAVES := [["elite", "slime", "slime"], ["archer", "crow"]]
+var elite_stage := 0             # 이 스테이지에 엘리트 문이 이미 나왔으면 그 스테이지 번호
+var elite_room := false          # 지금 방이 엘리트 방인지
 
 
 func _ready() -> void:
@@ -199,12 +204,20 @@ func start_run() -> void:
 	mago_queue = []
 	in_mago = false
 	extra_gate_stage = 0
+	elite_stage = 0
+	elite_room = false
 	_build_room("plaza")
 	state = "start"
-	# 첫 보상 = 시작 강화 고르기 (원소마다 평타 강화 하나씩)
+	# 첫 보상 = 시작 강화 고르기. v0.11: 원소 8개 중 무작위 3개, 원소마다 평타 강화 하나씩
 	current_rewards = []
-	for id in ["fire_slash", "chain_slash", "wave_slash"]:
-		current_rewards.append(_boon_card(id, 1))
+	var starts := {"fire": "fire_slash", "lightning": "chain_slash", "water": "wave_slash", "wind": "gust_slash",
+		"ice": "frost_slash", "dark": "mark_slash", "earth": "vine_slash", "flower": "petal_slash"}
+	var pick: Array = starts.keys()
+	pick.shuffle()
+	if OS.get_environment("START_EL") != "":
+		pick = OS.get_environment("START_EL").split(",")   # 테스트용: 시작 원소 고정
+	for el in pick.slice(0, 3):
+		current_rewards.append(_boon_card(starts[el], 1))
 	_open_reward("일식 : ECLIPSE — 첫 힘을 빌려줄 신을 고르세요")
 
 
@@ -235,8 +248,8 @@ func _process(delta: float) -> void:
 		camera.offset = Vector2.ZERO
 
 	if state == "fight" and pending_spawns == 0 and get_tree().get_nodes_in_group("enemies").is_empty():
-		if wave < ROOM_WAVES[room - 1].size():
-			_spawn_wave(ROOM_WAVES[room - 1][wave])
+		if wave < room_waves().size():
+			_spawn_wave(room_waves()[wave])
 			wave += 1
 		else:
 			_room_cleared()
@@ -252,15 +265,21 @@ func dev_jump_to_boss() -> void:
 	_next_room({})
 
 
+# 지금 방의 웨이브 목록 (엘리트 방이면 엘리트 웨이브)
+func room_waves() -> Array:
+	return ELITE_WAVES if elite_room else ROOM_WAVES[room - 1]
+
+
 func _next_room(reward: Dictionary) -> void:
 	in_mago = false
+	elite_room = reward.get("type", "") == "elite"
 	room += 1
 	wave = 0
 	room_reward = reward
 	if room >= MAX_ROOMS:
 		_build_room("boss")
 		state = "fight"
-		hud.show_message("보스 방! 심연의 문지기가 나타났다", Color("ff8090"), 3.0)
+		hud.show_message("보스 방! 하늘 덩굴 끝의 대박 괴물이 나타났다", Color("ff8090"), 3.0)
 		return
 	if reward.get("type", "") == "shop":
 		_build_room("market")
@@ -274,7 +293,10 @@ func _next_room(reward: Dictionary) -> void:
 	player.shield = 0
 	if player.lv("water_veil") > 0:
 		player.shield = 1 + int((player.lv("water_veil") - 1) / 2)   # Lv1·3·5 → 1·2·3번
-	hud.show_message("방 %d / %d — 보상: %s" % [room, MAX_ROOMS - 1, Icons.reward_name(reward)], Color.WHITE, 2.0)
+	if elite_room:
+		hud.show_message("엘리트 방! 가시박 왕이 길을 막는다 — 보상 2번", Color("ffb070"), 2.5)
+	else:
+		hud.show_message("방 %d / %d — 보상: %s" % [room, MAX_ROOMS - 1, Icons.reward_name(reward)], Color.WHITE, 2.0)
 
 
 func _spawn_wave(list: Array) -> void:
@@ -344,6 +366,14 @@ func take_room_reward() -> void:
 		return
 	var r := room_reward
 	match r.get("type", ""):
+		"elite":
+			# 엘리트 보상: 원소 보상 2번 연달아 (가진 원소가 2개면 그 원소에서)
+			for i in 2:
+				var els: Array = held_elements() if held_elements().size() >= 2 else GameData.ELEMENTS.keys()
+				mago_queue.append({"kind": "element", "el": els[randi() % els.size()]})
+			state = "elite_reward"
+			_mago_next()
+			return
 		"element":
 			current_rewards = _boon_cards(r["el"])
 			_open_reward("%s의 힘 — 하나를 고르세요" % GameData.ELEMENTS[r["el"]]["god"])
@@ -378,14 +408,28 @@ func _open_gates() -> void:
 		if player.ult != "":
 			els = held_elements()   # 궁극기를 얻은 뒤에는 두 원소가 잠김 → 그 원소 문만
 		els.shuffle()
-		rewards.append({"type": "element", "el": els[0]})   # 하나는 꼭 원소
+		# v0.11 원소 문 편향: 원소를 2개 가진 뒤에는 원소 문의 절반을 가진 두 원소에서 뽑음
+		# (원소가 8개라 그냥 두면 원하는 원소가 잘 안 나와서 궁극기 조건을 채우기 어려움)
+		var held := held_elements()
+		var pick_el := func(i: int) -> String:
+			if player.ult == "" and held.size() >= 2 and randf() < 0.5:
+				return held[randi() % held.size()]
+			return els[i % els.size()]
+		rewards.append({"type": "element", "el": pick_el.call(0)})   # 하나는 꼭 원소
+		# 엘리트 문: 2~4번 방을 깬 뒤 30%, 스테이지마다 한 번만
+		var want_elite := OS.get_environment("ELITE") == "1"
+		var elite_ok: bool = room >= 2 and room <= 4 and elite_stage != stage and not in_mago and (want_elite or randf() < ELITE_CHANCE)
 		for i in range(1, cells.size()):
 			var roll := randf()
-			if not shop_seen and room >= 2 and roll < 0.3:
+			if elite_ok:
+				rewards.append({"type": "elite"})
+				elite_stage = stage
+				elite_ok = false
+			elif not shop_seen and room >= 2 and roll < 0.3:
 				rewards.append({"type": "shop"})
 				shop_seen = true
 			elif roll < 0.6:
-				rewards.append({"type": "element", "el": els[i % els.size()]})
+				rewards.append({"type": "element", "el": pick_el.call(i)})
 			elif roll < 0.75:
 				rewards.append({"type": "heal"})
 			elif roll < 0.9:
@@ -409,7 +453,8 @@ func _open_gates() -> void:
 	hud.show_message("문이 열렸다! 원하는 보상의 문으로 들어가세요", Color("ffe14d"), 2.5)
 	# 마고할미의 문양: 3번 방부터, 10% 확률로 문들 말고 하나 더 생김 (마고할미 방 안에서는 안 생김)
 	var force := OS.get_environment("MAGO") == "1"
-	if not in_mago and room >= MAGO_MIN_ROOM and room < MAX_ROOMS - 1 and (force or randf() < MAGO_CHANCE):
+	var has_elite := rewards.any(func(r): return r.get("type", "") == "elite")
+	if not in_mago and not has_elite and room >= MAGO_MIN_ROOM and room < MAX_ROOMS - 1 and (force or randf() < MAGO_CHANCE):
 		var tile := MagoTile.new()
 		tile.setup(self, room_map.random_free_spot(player.position, 40.0, 100.0), "tile")
 		entities.add_child(tile)
@@ -435,6 +480,9 @@ func _boon_card(id: String, add: int) -> Dictionary:
 	var desc: String = b["desc"]
 	if "%d" in desc:
 		desc = desc % (b["per"] * nxt)
+	var bt := GameData.bonus_text(id, nxt)   # v0.11 보조 능력치 (치명타·범위·대시)
+	if bt != "":
+		desc += "\n" + bt
 	var slot_name := {"attack": "평타", "q": "Q 평타 스킬", "e": "E 발사 스킬", "dash": "대시", "passive": "항상"}
 	var title := "%s Lv%d→%d" % [b["name"], cur, nxt]
 	return {"type": "boon", "id": id, "add": nxt - cur, "color": el["color"], "title": title,
@@ -531,7 +579,7 @@ func choose_reward(index: int) -> void:
 			_next_room({"type": "element", "el": els[randi() % els.size()]})
 		"room_reward", "shop":
 			_open_gates()
-		"mago":
+		"mago", "elite_reward":
 			_mago_next()
 		"boss_reward":
 			_victory()
@@ -552,6 +600,7 @@ func _apply_reward(r: Dictionary) -> void:
 			hud.show_message("궁극기 해금! [R] " + GameData.ULTIMATES[r["id"]]["name"], GameData.ULTIMATES[r["id"]]["color"], 3.0)
 		"ult_up":
 			player.ult_level += 1
+			check_ult_evolve()
 		"heal":
 			player.heal(40)
 		"shop_item":
@@ -577,6 +626,13 @@ func _apply_reward(r: Dictionary) -> void:
 
 # ===== 원소 버리기 경고 (원소는 2개까지) =====
 var drop_back_title := ""
+
+
+# 해달 가르기(불+얼음)를 Lv5까지 올린 채 스테이지 5에 오면 일월합벽으로 진화
+func check_ult_evolve() -> void:
+	if player.ult == "fire+ice" and player.ult_level >= 5 and stage >= 5:
+		player.ult = "eclipse"
+		hud.show_message("궁극기 진화! 일월합벽", GameData.ULTIMATES["eclipse"]["color"], 3.5)
 
 
 func _open_drop_warning(pending: Dictionary) -> void:
@@ -775,25 +831,34 @@ func on_enemy_killed(enemy) -> void:
 	Sfx.play("kill")
 	GameData.total_kills += 1
 	# 방의 마지막 적: 슬로모션 + 확대 (웨이브가 더 남았으면 안 함)
-	if enemy.kind != "boss" and state == "fight" and pending_spawns == 0 and wave >= ROOM_WAVES[room - 1].size() \
+	if not enemy.kind in Enemy.BOSS_KINDS and state == "fight" and pending_spawns == 0 and wave >= room_waves().size() \
 			and get_tree().get_nodes_in_group("enemies").is_empty():
 		slowmo(0.45, 0.25)
 		zoom_punch(0.12)
 		shake(4.0)
-	if enemy.kind == "boss":
+	# 대박 괴물은 반쪽 둘을 모두 쓰러뜨려야 끝 (마지막 반쪽이 쓰러지면 남은 졸개도 사라짐)
+	if enemy.kind in Enemy.BOSS_KINDS and get_boss() == null:
 		shake(6.0)
 		hitstop(0.3)
 		for e in get_tree().get_nodes_in_group("enemies"):
 			if e != enemy:
 				e.die()
+	elif enemy.kind in Enemy.BOSS_KINDS:
+		shake(4.0)
+		hud.show_message("반쪽 하나를 쓰러뜨렸다! 나머지 하나!", Color("ffb070"), 1.5)
 
 
 
 func get_boss():
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if e.kind == "boss":
+		if e.kind in Enemy.BOSS_KINDS:
 			return e
 	return null
+
+
+# 보스 체력바용: 살아 있는 보스(쪼개진 뒤엔 반쪽 둘)
+func get_bosses() -> Array:
+	return get_tree().get_nodes_in_group("enemies").filter(func(e): return e.kind in Enemy.BOSS_KINDS)
 
 
 func _clear_room() -> void:
@@ -823,6 +888,7 @@ func add_coins(v: int) -> void:
 	if curse_on("no_coins"):
 		spawn_effect("text", player.position, {"text": "저주: 엽전 없음", "color": Color("b090d0")})
 		return
+	v = int(ceil(v * (1.0 + 0.1 * player.lv("ripe_fruit"))))   # 탐스러운 열매
 	coins += v
 	Sfx.play("pick", 0.0)
 	spawn_effect("text", player.position, {"text": "+%d" % v, "color": Color("e8b83a"), "lift": 10.0})

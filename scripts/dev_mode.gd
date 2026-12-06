@@ -207,6 +207,7 @@ func _go_boss() -> void:
 
 func _stage_up() -> void:
 	main.stage += 1
+	main.check_ult_evolve()
 
 
 func _give_money() -> void:

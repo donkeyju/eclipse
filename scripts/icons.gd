@@ -17,6 +17,7 @@ static func reward_color(r: Dictionary) -> Color:
 		"boss": return Color("ff4060")
 		"life": return Color("ffb0c8")
 		"start": return Color("ffe14d")
+		"elite": return Color("ffb070")
 	return Color.WHITE
 
 
@@ -30,6 +31,7 @@ static func reward_glyph(r: Dictionary) -> String:
 		"boss": return "보스"
 		"life": return "목숨"
 		"start": return "출발"
+		"elite": return "왕"
 	return "?"
 
 
@@ -42,6 +44,7 @@ static func reward_name(r: Dictionary) -> String:
 		"shop": return "도깨비 장터"
 		"boss": return "보스의 방"
 		"start": return "박씨 덩굴 (1장으로)"
+		"elite": return "엘리트: 가시박 왕 (보상 2번)"
 	return ""
 
 

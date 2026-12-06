@@ -103,9 +103,12 @@ func _on_draw() -> void:
 		by += 11.0
 
 	# 스킬 칸 (화면 아래 왼쪽): Q 평타 스킬 / E 발사 스킬 / R 궁극기
-	var e_names := {"moon_blade": "월광 표창", "fire_ball": "화염구", "bolt_spear": "번개 창", "water_arrow": "물살 화살"}
-	var e_cols := {"moon_blade": Color("bfc8ff"), "fire_ball": GameData.ELEMENTS["fire"]["color"], "bolt_spear": GameData.ELEMENTS["lightning"]["color"], "water_arrow": GameData.ELEMENTS["water"]["color"]}
-	var ael: String = p.attack_element()
+	var e_names := {"moon_blade": "월광 표창"}
+	var e_cols := {"moon_blade": Color("bfc8ff")}
+	for k in p.E_KINDS:   # v0.11: E 스킬 이름·색은 축복 표에서
+		e_names[k] = GameData.BOONS[k]["name"]
+		e_cols[k] = GameData.ELEMENTS[GameData.BOONS[k]["el"]]["color"]
+	var ael: String = p.q_element()
 	var q_col: Color = Color("dfe8ff") if ael == "" else GameData.ELEMENTS[ael]["color"]
 	var slots_info := [
 		["Q", "저승창 돌진" if GameData.weapon == "spear" else "회전 베기", q_col, p.q_cd / p.Q_COOLDOWN],
@@ -129,11 +132,21 @@ func _on_draw() -> void:
 		c.draw_string(GameData.small_font, pos + Vector2(26, 15), info[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, info[2].lightened(0.2))
 
 	# 보스 체력바
-	var boss = main.get_boss()
-	if boss != null:
-		c.draw_string(GameData.small_font, Vector2(360, 324), "심연의 문지기", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ff8090"))
+	# v0.11: 대박 괴물. 쪼개진 뒤에는 반쪽 둘의 체력을 따로 보여 줌
+	var bosses: Array = main.get_bosses()
+	if bosses.size() == 1 and bosses[0].kind == "boss":
+		var boss = bosses[0]
+		c.draw_string(GameData.small_font, Vector2(362, 324), "대박 괴물", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ff8090"))
 		c.draw_rect(Rect2(290, 328, 200, 7), Color("1a1020"))
 		c.draw_rect(Rect2(291, 329, 198 * boss.hp / boss.max_hp, 5), Color("b03060"))
+		c.draw_rect(Rect2(390, 328, 1, 7), Color("e8d8b0"))   # 절반 표시 (여기서 쪼개짐)
+	elif bosses.size() > 0:
+		c.draw_string(GameData.small_font, Vector2(340, 324), "대박 괴물 — 반쪽 둘", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ff8090"))
+		for i in bosses.size():
+			var b = bosses[i]
+			var x := 290.0 + (0.0 if b.kind == "boss_l" else 104.0)
+			c.draw_rect(Rect2(x, 328, 96, 7), Color("1a1020"))
+			c.draw_rect(Rect2(x + 1, 329, 94 * b.hp / b.max_hp, 5), Color("b03060"))
 
 
 # ---------- 보상 고르기 창 ----------
@@ -173,6 +186,10 @@ func show_rewards(title: String, rewards: Array) -> void:
 		btn.add_child(icon)
 		var label := Label.new()
 		label.text = r["title"] + "\n\n" + r["desc"]
+		# v0.11: 설명이 길면 (보조 능력치 줄 등) 빈 줄을 빼고 글자를 조금 작게 → 카드 밖으로 안 넘치게
+		if (r["title"] + r["desc"]).length() > 62:
+			label.text = r["title"] + "\n" + r["desc"]
+			label.add_theme_font_size_override("font_size", 11)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.set_anchors_preset(Control.PRESET_FULL_RECT)
