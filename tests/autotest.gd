@@ -18,6 +18,10 @@ var npc_shots := []
 var orb_shot := false
 var dev_boss := false
 
+var hug_done := false
+var motion_done := false
+var mago_shot := false
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	main = load("res://scenes/main.tscn").instantiate()
@@ -55,6 +59,18 @@ func _process(delta: float) -> void:
 				main.hud.close_npc()
 				npc_i += 1
 			return
+		# 마을 캡처 (VILLAGESHOT=1): 마을 여러 곳으로 옮겨 다니며 찍음
+		if OS.get_environment("VILLAGESHOT") == "1" and not hub_shot:
+			hub_shot = true
+			main.hud.close_npc()
+			for c in [Vector2i(17, 13), Vector2i(9, 12), Vector2i(3, 8), Vector2i(6, 7), Vector2i(10, 3), Vector2i(15, 2)]:
+				p.position = main.room_map.cell_center(c)
+				await get_tree().create_timer(0.8).timeout
+				await _shot("village_%d_%d" % [c.x, c.y])
+			get_tree().quit()
+			return
+		if OS.get_environment("VILLAGESHOT") == "1":
+			return
 		if t > 1.0 and not hub_shot:
 			hub_shot = true
 			_shot("village")
@@ -82,7 +98,7 @@ func _process(delta: float) -> void:
 		for i in main.current_rewards.size():
 			if main.current_rewards[i]["type"] == "ult":
 				idx = i
-		print("room ", main.room, " ", main.state, " pick ", main.current_rewards[idx]["title"], " held=", main.held_elements())
+		print("room ", main.room, " ", main.state, " pick ", main.current_rewards[idx]["title"], " held=", main.held_elements(), (" curses=" + str(main.curses) if not main.curses.is_empty() else ""))
 		main.choose_reward(idx)
 		if main.hud.reward_panel.visible and main.state == "shop" and main.current_rewards[-1]["type"] == "leave":   # 장터에서 돈이 모자라면 나가기
 			main.choose_reward(main.current_rewards.size() - 1)
@@ -117,6 +133,14 @@ func _process(delta: float) -> void:
 		for g in main.entities.get_children():
 			if g is Gate and (best == null or g.position.distance_to(p.position) < best.position.distance_to(p.position)):
 				best = g
+		# 마고할미 시험 (MAGO=1): 문양이 있으면 문 대신 문양으로 감
+		if OS.get_environment("MAGO") == "1":
+			for g in main.entities.get_children():
+				if g is MagoTile and g.kind == "tile" and not g.used:
+					best = g
+					if not mago_shot:
+						mago_shot = true
+						_shot("mago_tile")
 		if best != null:
 			_walk_to(p, best.position)
 			stuck += delta
@@ -146,6 +170,96 @@ func _process(delta: float) -> void:
 				hi += 1
 		print("highest-first ratio: ", hi / 200.0)
 		get_tree().quit()
+		return
+	# 동작 캡처 (MOTIONSHOT=1): 4방향으로 휘두르는 순간과 대시를 찍음 (xvfb 에서)
+	if OS.get_environment("MOTIONSHOT") == "1" and main.room == 1 and not motion_done:
+		if t < 2.0:
+			return
+		motion_done = true
+		GameData.mouse_aim = false
+		for o in get_tree().get_nodes_in_group("enemies"):
+			o.position = p.position + Vector2(120, 120)
+			o.speed = 0.0
+		var names := ["SW", "NW", "NE", "SE"]
+		var screen_dirs := [Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1)]
+		for i in 4:
+			var best := Vector2.RIGHT
+			var best_dot := -9.0
+			for k in 16:
+				var fd := Vector2.RIGHT.rotated(TAU * k / 16.0)
+				var dd: float = main.floor_dir_to_screen(fd).normalized().dot(screen_dirs[i].normalized())
+				if dd > best_dot:
+					best_dot = dd
+					best = fd
+			p.facing = best
+			p.aim = best
+			p.attack_cd = 0.0
+			p.combo_window = 0.0
+			p.attack_buffer = 0.25
+			await get_tree().create_timer(Player.hit_time("attack1") + 0.01).timeout
+			await _shot("swing_" + names[i])
+			await get_tree().create_timer(0.6).timeout
+			p.play_anim("idle")
+			p._face(best)
+			await get_tree().create_timer(0.2).timeout
+			await _shot("idle_" + names[i])
+		p.dash_dir = Vector2(-1, 0)
+		p.dash_time = Player.DASH_TIME
+		p.play_anim("dash", true)
+		p._face(p.dash_dir)
+		await get_tree().create_timer(0.12).timeout
+		await _shot("dash")
+		p.combo_window = 1.0
+		p.attack_step = 2
+		p.attack_cd = 0.0
+		p.attack_buffer = 0.25
+		await get_tree().create_timer(Player.hit_time("attack3") + 0.03).timeout
+		await _shot("attack3")
+		Input.action_release("move_left")
+		get_tree().quit()
+		return
+	if OS.get_environment("MOTIONSHOT") == "1" and main.room == 1:
+		return
+	# 붙은 적 때리기 시험 (HUGTEST=1): 등 뒤·옆에 딱 붙은 적을 제자리 공격으로 맞히는지
+	if OS.get_environment("HUGTEST") == "1" and main.room == 1 and not hug_done:
+		var es = get_tree().get_nodes_in_group("enemies")
+		if es.size() == 0 or t < 2.0:
+			return
+		hug_done = true
+		var ok := 0
+		var trials := 0
+		for ang in [180.0, 90.0, -90.0, 135.0, 0.0, 45.0, -135.0, -45.0, 1012.0, 1020.0, 1026.0]:
+			es = get_tree().get_nodes_in_group("enemies")
+			if es.size() == 0:
+				break
+			var e = es[0]
+			for o in es:
+				if o != e:
+					o.position = p.position + Vector2(200, 200)
+			p.aim = Vector2.RIGHT
+			p.facing = Vector2.RIGHT
+			p.invuln = 0.0
+			p.attack_cd = 0.0
+			p.swing_left = 0.0
+			e.knock_vel = Vector2.ZERO
+			e.position = p.position + Vector2.RIGHT.rotated(deg_to_rad(ang)) * 12.0
+			if ang >= 1000.0:   # 화면에서 몸통 위에 겹쳐 보이는 자리 (화면 위로 ang-1000 픽셀)
+				var sy: float = -(ang - 1000.0)
+				e.position = p.position + Vector2(sy, sy)
+			e.hp = 1000.0
+			var hp0: float = e.hp
+			p.attack_buffer = 0.25   # 공격 버튼을 한 번 누른 것과 같음
+			await get_tree().create_timer(0.6).timeout
+			trials += 1
+			var hit: bool = not is_instance_valid(e) or e.hp < hp0
+			if hit:
+				ok += 1
+			print("hug angle ", ang, " hit=", hit, " hp ", hp0, "->", (e.hp if is_instance_valid(e) else -1.0), " kind=", (e.kind if is_instance_valid(e) else ""), " step=", p.attack_step, " dist_after=", (e.position.distance_to(p.position) if is_instance_valid(e) else -1.0))
+			p.hp = p.max_hp
+		print("HUGTEST ", ok, "/", trials)
+		get_tree().quit()
+		return
+	if OS.get_environment("HUGTEST") == "1" and main.room == 1:
 		return
 	# 개발자 모드 도구 시험 (DEVTEST=1): 첫 방에서 도구를 차례로 눌러 봄
 	if OS.get_environment("DEVTEST") == "1" and main.room == 1 and not dev_done:
@@ -198,10 +312,12 @@ func _shot(tag: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	shots += 1
-	if shots > 18: return
+	if shots > 40: return
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("/tmp/shots/%02d_%s_room%d.png" % [shots, tag, main.room])
+	var sp: Vector2 = main.player.get_global_transform_with_canvas().origin
+	print("SHOTPOS %02d %d %d" % [shots, sp.x, sp.y])
 
 
 # 칸 단위 길찾기(BFS): 벽에 막히지 않게 다음 칸 중심을 목표로 삼음

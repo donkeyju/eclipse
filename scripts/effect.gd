@@ -24,7 +24,7 @@ func setup(_kind: String, pos: Vector2, _data: Dictionary) -> void:
 	var default_life := {
 		"slash": 0.15, "ring": 0.3, "bolt": 0.18, "burst": 0.25,
 		"text": 0.8, "after": 0.2, "spawn": 0.6, "thrust": 0.18,
-		"spin": 0.25, "beam": 0.25, "spark": 0.22,
+		"spin": 0.25, "beam": 0.25, "spark": 0.22, "dust": 0.25,
 	}
 	life = data.get("life", default_life.get(kind, 0.3))
 	if kind == "slash":
@@ -32,6 +32,9 @@ func setup(_kind: String, pos: Vector2, _data: Dictionary) -> void:
 	if kind == "text" and data.get("crit", false):
 		life = 1.0
 	max_life = life
+	if data.has("z"):
+		z_as_relative = false
+		z_index = data["z"]   # 잔상은 주인공 바로 뒤에 그림 (효과 층의 "항상 앞" 규칙을 끔)
 	# 피해 숫자: 옆으로 살짝 튀어 나가는 방향을 하나 정해 둠 (숫자끼리 겹치지 않게)
 	if kind == "text":
 		data["drift"] = randf_range(-14.0, 14.0)
@@ -104,7 +107,12 @@ func _draw() -> void:
 				var edge := PackedVector2Array()
 				for i in steps + 1:
 					edge.append(Vector2.RIGHT.rotated(lerpf(a0, a1, i / float(steps))) * (r + 1.0))
-				draw_polyline(edge, Color(1, 1, 1, 1.0 - t), 3.0 if big else 2.0)
+				# 역동감 1단계: 바깥 4px 살구빛 테두리 + 안쪽 2px 달 보라 선 (두꺼운 초승달)
+				draw_polyline(edge, Color(Color("e8c2a0"), 1.0 - t), 4.0)
+				var inner_edge := PackedVector2Array()
+				for i in steps + 1:
+					inner_edge.append(Vector2.RIGHT.rotated(lerpf(a0, a1, i / float(steps))) * (inner + 1.0))
+				draw_polyline(inner_edge, Color(Color("6e5a86"), 0.9 * (1.0 - t)), 2.0)
 			if big:
 				draw_arc(Vector2.ZERO, r + 6.0, from, to, 16, Color(tint, 0.3 * (1.0 - t)), 1.0)
 		"spin":
@@ -175,13 +183,30 @@ func _draw() -> void:
 			if crit:
 				draw_string(GameData.small_font, Vector2(-10, -14), "치명타", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 0.95, 0.7, col.a))
 		"after":
-			# 대시 잔상: 주인공 대시 그림 첫 칸을 반투명 파란색으로
+			# 잔상: 주인공 그림 모양을 달 보라 한 색으로 칠해 남기고 0.2초에 걸쳐 사라짐
 			var tr := COUNTER
 			if data.get("flip", false):
 				tr = tr * Transform2D(0, Vector2(-1, 1), 0, Vector2.ZERO)
+			var sq: Vector3 = data.get("sq", Vector3(1, 1, 0))
+			tr = tr * Transform2D(0, Vector2(sq.x, sq.y), 0, Vector2(sq.z, 0))
 			draw_set_transform_matrix(tr)
-			var sheet: Dictionary = Player.sheets["dash"]
-			draw_texture_rect_region(sheet["tex"], Rect2(-24, -44, 48, 48), Rect2(48, 0, 48, 48), Color(0.6, 0.8, 1.0, 0.5 * (1.0 - t)))
+			var tex: Texture2D = data.get("sil", Player.sheets["dash"]["sil"])
+			var fr: int = data.get("frame", 1)
+			var ox: float = data.get("ox", 0.0)
+			draw_texture_rect_region(tex, Rect2(-24 + ox, -44, 48, 48), Rect2(fr * 48, 0, 48, 48), Color(col, 0.45 * (1.0 - t)))
+		"mdeath":
+			# 몬스터가 쓰러지는 그림 (칸을 차례로 넘기고 마지막에 흐려짐)
+			var tr2 := COUNTER
+			if data.get("flip", false):
+				tr2 = tr2 * Transform2D(0, Vector2(-1, 1), 0, Vector2.ZERO)
+			draw_set_transform_matrix(tr2)
+			var dtex: Texture2D = data["tex"]
+			var n := int(dtex.get_width() / 48)
+			var fr2 := mini(int(t * n), n - 1)
+			draw_texture_rect_region(dtex, Rect2(-24, -44, 48, 48), Rect2(fr2 * 48, 0, 48, 48), Color(1, 1, 1, 1.0 - maxf(t - 0.7, 0.0) / 0.3))
+		"dust":
+			# 달리기 흙먼지: 발밑에서 작은 타원이 커지며 사라짐 (바닥에 그리므로 저절로 납작한 타원)
+			draw_circle(Vector2.ZERO, 1.5 + 3.5 * t, Color(col, 0.6 * (1.0 - t)))
 		"spawn":
 			var a := 0.4 + 0.4 * sin(t * 20.0)
 			draw_arc(Vector2.ZERO, 10.0 * (1.0 - t) + 2, 0, TAU, 16, Color(1, 0.3, 0.4, a), 1.0)

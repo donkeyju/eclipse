@@ -11,6 +11,7 @@ var main
 var reward: Dictionary = {}    # {"type": "element", "el": "fire"} 같은 모양
 var t := 0.0
 var used := false
+var masked := false   # 마고할미 저주: 보상 그림을 숨기고 "?" 로 보여 줌
 
 
 func setup(_main, pos: Vector2, _reward: Dictionary) -> void:
@@ -36,8 +37,12 @@ func _draw() -> void:
 	var g: Texture2D = RoomMap.tex["prop6"]
 	draw_texture(g, Vector2(-g.get_width() / 2.0, 10 - g.get_height()))
 	var bob := sin(t * 3.0) * 2.0
-	Icons.draw_reward(self, reward, Vector2(0, -58 + bob), 11.0)
 	var label := Icons.reward_name(reward)
+	if masked:
+		label = "???"
+		draw_string(GameData.font, Vector2(-4, -50 + bob), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("b090d0"))
+	else:
+		Icons.draw_reward(self, reward, Vector2(0, -58 + bob), 11.0)
 	var f: Font = GameData.small_font
 	var wdt := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 	draw_string(f, Vector2(-wdt / 2 + 1, -39 + bob), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0, 0, 0, 0.8))

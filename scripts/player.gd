@@ -30,7 +30,8 @@ var dash_time := 0.0
 var dash_cd := 0.0
 var dash_extra := 0.0         # 낭떠러지 위에서 더 날아간 시간
 var last_ground := Vector2.ZERO  # 마지막으로 밟은 땅 위치
-var dash_charges := 2          # 남은 대시 횟수 (최대 2)
+var dash_charges := 2          # 남은 대시 횟수
+var max_dash := 2              # 대시 최대 횟수 (마고할미 보상으로 +1 가능)
 var dash_recharge := 0.0       # 다음 대시가 충전되기까지 남은 시간
 var dash_dir := Vector2.ZERO
 var invuln := 0.0             # 무적 남은 시간
@@ -77,11 +78,16 @@ const ANIMS := {
 	"hit":     {"file": "07_hit_SW.png",    "fps": 10.0, "loop": false},
 	"down":    {"file": "08_down_getup_SW.png", "fps": 8.0, "loop": false},
 }
-static var sheets := {}         # 이름 -> {"tex": 그림, "frames": 칸 수, "ox": [칸별 좌우 보정]}
+static var sheets := {}         # 이름 -> {"tex": 그림, "sil": 단색 실루엣, "frames": 칸 수, "ox": [칸별 좌우 보정]}
+                                # 뒤쪽(NW) 그림은 "이름@NW" 로 들어 있음
 var anim := "idle"
 var anim_time := 0.0
 var anim_lock := 0.0           # 공격·피격처럼 끝까지 보여 줘야 하는 동작의 남은 시간
 var anim_flip := false
+var anim_back := false         # true 면 화면 위쪽을 보는 중 → 등 쪽(NW) 그림을 씀
+var last_after_pos := Vector2.ZERO
+var fx_tick := 0               # 잔상을 2프레임마다 남기기 위한 카운터
+var last_run_frame := -1       # 달리기 발 닿는 칸이 바뀔 때 흙먼지를 한 번만 내려고 기억
 
 
 func _ready() -> void:
@@ -93,25 +99,55 @@ func _ready() -> void:
 static func _load_sheets() -> void:
 	if not sheets.is_empty():
 		return
-	for name in ANIMS.keys():
-		var tex: Texture2D = load("res://art/sprites/daebyeol_SW/" + ANIMS[name]["file"])
-		var frames := int(tex.get_width() / FRAME)
-		var ox := []
-		var img := tex.get_image()
-		for f in frames:
-			var off := 0.0
-			if name in ["idle", "run", "hit", "dash"]:
-				var sum := 0.0
-				var cnt := 0
-				for y in range(18, 34):         # 몸통이 있는 높이
-					for x in FRAME:
-						if img.get_pixel(f * FRAME + x, y).a > 0.5:
-							sum += x
-							cnt += 1
-				if cnt > 0:
-					off = round(21.0 - sum / cnt)   # 21 = 대기 그림의 몸통 중심
-			ox.append(off)
-		sheets[name] = {"tex": tex, "frames": frames, "ox": ox}
+	# 앞쪽(SW)과 뒤쪽(NW) 그림을 둘 다 읽음. NW 파일 이름은 SW 이름에서 _SW 를 _NW 로 바꾼 것
+	for dir in ["SW", "NW"]:
+		var ref_x := 21.0   # 몸통 가운데 기준 (SW 대기 그림 = 21, NW 는 NW 대기 그림에서 계산)
+		for name in ANIMS.keys():
+			var file: String = ANIMS[name]["file"]
+			if dir == "NW":
+				file = file.replace("_SW_192x48", "_NW").replace("_SW", "_NW")
+			var tex: Texture2D = load("res://art/sprites/daebyeol_%s/%s" % [dir, file])
+			var frames := int(tex.get_width() / FRAME)
+			var ox := []
+			var img := tex.get_image()
+			for f in frames:
+				var off := 0.0
+				if name in ["idle", "run", "hit", "dash"]:
+					var sum := 0.0
+					var cnt := 0
+					for y in range(18, 34):         # 몸통이 있는 높이
+						for x in FRAME:
+							if img.get_pixel(f * FRAME + x, y).a > 0.5:
+								sum += x
+								cnt += 1
+					if cnt > 0:
+						if dir == "NW" and name == "idle" and f == 0:
+							ref_x = sum / cnt
+						off = round(ref_x - sum / cnt)
+				ox.append(off)
+			# 실루엣: 그림 모양 그대로 하얗게 칠한 그림 (잔상을 달 보라 한 색으로 그릴 때 씀)
+			var sil_img := img.duplicate()
+			sil_img.convert(Image.FORMAT_RGBA8)
+			for y in sil_img.get_height():
+				for x in sil_img.get_width():
+					var a: float = sil_img.get_pixel(x, y).a
+					if a > 0.0:
+						sil_img.set_pixel(x, y, Color(1, 1, 1, a))
+			var key: String = name if dir == "SW" else name + "@NW"
+			sheets[key] = {"tex": tex, "sil": ImageTexture.create_from_image(sil_img), "frames": frames, "ox": ox}
+
+
+# 바닥 방향 → 어느 그림(앞/뒤)을 쓰고, 좌우를 뒤집을지 정함
+# SW 그림 = 왼쪽 아래, NW 그림 = 왼쪽 위. 오른쪽(SE·NE)을 볼 때는 좌우 반전
+func _face(dir: Vector2) -> void:
+	var sc: Vector2 = main.floor_dir_to_screen(dir)
+	anim_flip = sc.x > 0
+	anim_back = sc.y < -0.15
+
+
+# 지금 그릴 그림 묶음의 이름 ("attack1" 또는 "attack1@NW")
+func sheet_key() -> String:
+	return anim + "@NW" if anim_back else anim
 
 
 func play_anim(name: String, lock := false) -> void:
@@ -158,6 +194,8 @@ func reset_stats() -> void:
 	speed = 85.0   # v0.7: 화면이 1.5배 커져서 이동이 빨라 보였음 → 낮춤
 	dash_cooldown = DASH_COOLDOWN * (1.0 - 0.08 * GameData.tree_level("dash"))
 	lives = 0
+	max_dash = 2
+	dash_charges = 2
 	if "crescent" in GameData.owned_decor:
 		max_hp += 15.0
 	if "ribbon" in GameData.owned_decor:
@@ -280,7 +318,6 @@ func _process(delta: float) -> void:
 			dash_extra = 0.0
 			dash_attack_window = 0.15
 			_dash_end()
-		main.spawn_effect("after", position, {"flip": main.floor_dir_to_screen(dash_dir).x > 0})
 	else:
 		var slow := 0.25 if anim.begins_with("attack") and anim_lock > 0.0 else 1.0   # 휘두르는 동안은 거의 멈춤
 		position += move * speed * slow * delta
@@ -300,20 +337,21 @@ func _process(delta: float) -> void:
 
 	# --- 행동 입력 ---
 	# 대시는 2번까지 연속으로 쓸 수 있고, 한 번씩 다시 충전됨
-	if dash_charges < 2:
+	dash_charges = mini(dash_charges, dash_max())
+	if dash_charges < dash_max():
 		dash_recharge -= delta
 		if dash_recharge <= 0.0:
 			dash_charges += 1
 			dash_recharge = dash_cooldown * 1.6
 	if Input.is_action_just_pressed("dash") and dash_cd <= 0.0 and dash_charges > 0:
 		dash_charges -= 1
-		if dash_charges == 1:
+		if dash_charges == dash_max() - 1:
 			dash_recharge = dash_cooldown * 1.6
 		dash_dir = move.normalized() if move.length() > 0.1 else facing
 		dash_time = DASH_TIME
 		dash_cd = 0.18   # 연속 대시 사이 최소 간격
 		play_anim("dash", true)
-		anim_flip = main.floor_dir_to_screen(dash_dir).x > 0
+		_face(dash_dir)
 		invuln = max(invuln, DASH_TIME + 0.25)   # 대시 끝나고 조금 더 무적 → 적을 지나쳐도 안 맞음
 		attack_cd = 0.0   # 대시로 공격 후딜레이를 끊을 수 있음 (캔슬)
 		Sfx.play("dash")
@@ -350,8 +388,9 @@ func _process(delta: float) -> void:
 		if anim != want:
 			play_anim(want)
 	if anim == "run" or anim == "idle":
-		anim_flip = main.floor_dir_to_screen(facing).x > 0
+		_face(facing)
 	z_index = int(position.x + position.y)   # 화면 아래쪽(바닥 x+y 가 큰 쪽)일수록 앞에 그림
+	_motion_fx()
 	queue_redraw()
 
 
@@ -381,11 +420,21 @@ func _melee_attack() -> void:
 		if d.length() < 80.0 and absf(aim.angle_to(d)) < deg_to_rad(55.0):
 			if best == null or d.length() < (best.position - position).length():
 				best = e
+	# v0.9: 몸에 붙은 적이 있으면 방향과 상관없이 그 적부터 봄
+	# (등 뒤에 붙은 적을 두고 앞으로 내딛으면 거리가 벌어져서 헛스윙하던 문제)
+	var hug_best = null
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var d: Vector2 = e.position - position
+		if d.length() < RADIUS + e.radius + 10.0 or body_overlap(e):
+			if hug_best == null or d.length() < (hug_best.position - position).length():
+				hug_best = e
+	if hug_best != null:
+		best = hug_best
 	if best != null:
 		aim = (best.position - position).normalized()
 		facing = aim
 	play_anim(name, true)
-	anim_flip = main.floor_dir_to_screen(aim).x > 0
+	_face(aim)
 	swing_step = attack_step
 	swing_aim = aim
 	swing_total = hit_time(name)
@@ -397,6 +446,14 @@ func _melee_attack() -> void:
 	anim_lock = anim_length(name) / spd
 	combo_window = attack_cd + 0.45
 	attack_step = (attack_step + 1) % 3
+
+
+# v0.9.1: 화면에서 적 그림이 주인공 몸통 위에 겹쳐 보이는가?
+# 공격 범위는 발밑 한 점에서 재는데, 주인공 그림은 위로 길어서
+# 바로 뒤(화면 위쪽)에 선 적은 몸통에 겹쳐 보여도 바닥 거리로는 멀었음 → 이런 적도 맞게 함
+func body_overlap(e) -> bool:
+	var sc: Vector2 = main.to_screen(e.position - position)   # 화면에서 본 적의 발 위치 (주인공 발 기준)
+	return absf(sc.x) < 12.0 + e.radius * 0.5 and sc.y > -30.0 and sc.y < 10.0
 
 
 # 칼이 닿는 순간 (휘두르기 시작하고 조금 뒤)
@@ -418,7 +475,7 @@ func _melee_hit(step: int, aim: Vector2) -> void:
 	for e in get_tree().get_nodes_in_group("enemies"):
 		var d: Vector2 = e.position - position
 		# 몸에 딱 붙은 적은 방향과 상관없이 맞음 (붙어 있으면 방향 계산이 엉뚱해지던 문제)
-		var hugging: bool = d.length() < RADIUS + e.radius + 6.0
+		var hugging: bool = d.length() < RADIUS + e.radius + 10.0 or body_overlap(e)
 		if hugging or (d.length() < reach + e.radius and absf(aim.angle_to(d)) < deg_to_rad(weapon["arc"])):
 			var extra := 1.0
 			if e.wet > 0.0 and lv("spring_slash") > 0:
@@ -454,8 +511,8 @@ func _melee_hit(step: int, aim: Vector2) -> void:
 					e.call_deferred("take_hit", 12.0 * lv("heat_blow") * power, "", (e.position - c).normalized() * 120.0)
 	if hit_list.size() > 0:
 		# 맞혔을 때만 히트스톱 + 흔들림. 3타째는 더 세게
-		main.hitstop(0.05 if not big else 0.1)
-		main.shake(1.5 if not big else 3.5)
+		main.hitstop(0.06 if not big else 0.12)   # 역동감 1단계: 1·2타 0.06초, 3타 0.12초
+		main.shake(2.0 if not big else 3.5)
 		if big:
 			main.zoom_punch(0.06)
 		Sfx.play("hit" if not big else "heavy")
@@ -484,7 +541,7 @@ func _dash_attack() -> void:
 	main.spawn_effect("thrust", start, {"dir": dir})
 	play_anim("attack3", true)   # 대시 공격 = 3타 큰 베기 동작
 	anim_time = hit_time("attack3")   # 바로 내려치는 칸부터
-	anim_flip = main.floor_dir_to_screen(dir).x > 0
+	_face(dir)
 	attack_cd = 0.3
 	Sfx.play("swing", 0.0)
 	if hit_any:
@@ -693,6 +750,8 @@ func take_damage(amount: float, from_floor := false) -> void:
 		main.spawn_effect("text", position, {"text": "막음!", "color": Color("7cc4ff")})
 		Sfx.play("water", 0.0)
 		return
+	if main.curse_on("dmg_up"):
+		amount *= 1.25   # 마고할미 저주: 받는 피해 +25%
 	hp -= amount
 	hurt_flash = 0.25
 	if from_floor:
@@ -711,8 +770,9 @@ func take_damage(amount: float, from_floor := false) -> void:
 		main.spawn_effect("spark", position, {"color": Color("ff5050")})
 	else:
 		invuln = 1.5   # v0.8: 맞은 뒤 1.5초 무적 (깜빡임)
-		swing_left = 0.0
-		play_anim("hit", true)
+		# v0.9: 휘두르는 중에 맞으면 공격을 끊지 않음 (붙은 적에게 맞으면서 공격이 취소돼 영영 못 때리던 문제)
+		if swing_left <= 0.0:
+			play_anim("hit", true)
 		main.shake(4.0)
 		main.hitstop(0.08)
 		main.spawn_effect("text", position, {"text": str(int(amount)), "color": Color("ff5050"), "big": true})
@@ -736,7 +796,50 @@ func use_life() -> void:
 
 
 func heal(amount: float) -> void:
+	if main.curse_on("no_heal"):
+		return   # 마고할미 저주: 회복 안 됨
 	hp = min(hp + amount, max_hp)
+
+
+# 대시 최대 횟수 (마고할미 저주 "대시 1번만"이면 1)
+func dash_max() -> int:
+	return 1 if main.curse_on("dash_one") else max_dash
+
+
+# 지금 칸의 찌그러짐 값: x = 가로 배율, y = 세로 배율, z = 앞으로 내미는 픽셀
+# (그림은 왼쪽을 보고 있으므로 앞 = -x 쪽. 좌우 반전은 위에서 따로 처리)
+func squash(frame: int) -> Vector3:
+	if anim.begins_with("attack"):
+		var h: int = ANIMS[anim]["hit"]
+		if frame == h - 1:
+			return Vector3(1.12, 0.88, 0.0)    # 준비: 낮게 웅크림
+		if frame == h:
+			return Vector3(0.9, 1.1, -3.0)     # 휘두름: 길게 늘어나며 앞으로
+	elif anim == "dash":
+		return Vector3(1.15, 0.85, 0.0)
+	elif anim == "run" and frame % 6 in [0, 3]:
+		return Vector3(1.06, 0.94, 0.0)        # 발이 땅에 닿는 칸
+	return Vector3(1, 1, 0)
+
+
+# 매 프레임 효과: 대시·3타 잔상, 달리기 흙먼지
+func _motion_fx() -> void:
+	fx_tick += 1
+	var sheet: Dictionary = sheets[sheet_key()]
+	var frame := anim_frame(anim, anim_time)
+	frame = frame % sheet["frames"] if ANIMS[anim]["loop"] else mini(frame, sheet["frames"] - 1)
+	# 잔상은 몸이 움직였을 때만 (제자리에서 남기면 몸 위에 보라 덩어리가 겹쳐 보임)
+	if (anim == "dash" or (anim == "attack3" and anim_lock > 0.0)) and fx_tick % 2 == 0 and position.distance_to(last_after_pos) > 1.5:
+		last_after_pos = position
+		var sq := squash(frame)
+		main.spawn_effect("after", position, {"sil": sheet["sil"], "frame": frame, "flip": anim_flip,
+			"ox": sheet["ox"][frame], "sq": sq, "color": Color("6e5a86"), "z": z_index - 1})
+	if anim == "run":
+		if frame in [0, 3] and frame != last_run_frame:
+			main.spawn_effect("dust", position, {"color": Color("615a63")})
+		last_run_frame = frame
+	else:
+		last_run_frame = -1
 
 
 func _draw() -> void:
@@ -752,7 +855,7 @@ func _draw() -> void:
 	# 무적일 때 깜빡임 (쓰러진 동안은 깜빡이지 않음)
 	if not dead and invuln > 0.0 and dash_time <= 0.0 and anim_lock <= 0.0 and int(invuln * 20) % 2 == 0:
 		return
-	var sheet: Dictionary = sheets[anim]
+	var sheet: Dictionary = sheets[sheet_key()]
 	var info: Dictionary = ANIMS[anim]
 	var frame := anim_frame(anim, anim_time)
 	if info["loop"]:
@@ -765,6 +868,9 @@ func _draw() -> void:
 	var t: Transform2D = main.counter
 	if anim_flip:
 		t = t * Transform2D(0, Vector2(-1, 1), 0, Vector2.ZERO)   # 좌우 반전
+	# 역동감: 찌그러짐·늘어남 (발밑을 기준으로 크기를 바꿈) + 타격 칸에서 3px 내밀기
+	var sq := squash(frame)
+	t = t * Transform2D(0, Vector2(sq.x, sq.y), 0, Vector2(sq.z, 0))
 	draw_set_transform_matrix(t)
 	# 장식(뒤쪽): 붉은 댕기가 머리 뒤에서 펄럭임
 	if "ribbon" in GameData.owned_decor:
