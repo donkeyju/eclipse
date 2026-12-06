@@ -5,6 +5,24 @@
 > 첨부 파일은 모두 GitHub 링크로 받아요 (링크 열기 → 오른쪽 위 다운로드 버튼).
 > 그림체 규칙은 `docs/ART_PROMPTS.md` 맨 위 "그림체 기준"과 같아요 (1픽셀 외곽선, 계단식 명암). **단, 팔레트는 2026-12-06부터 36색이 기본**이에요.
 
+## 가장 쉬운 방법: md를 통째로 주고 이름만 말하기
+
+그림 AI에게 이 파일 전체를 한 번에 "다 그려 줘"라고 하면 잘 안 돼요. 한 번에 그림 한 장만 만들 수 있고, 여러 마리를 한 장에 섞거나 크기·색이 제멋대로 바뀌어요.
+대신 **md를 규칙서로 먼저 주고, 그다음엔 이름과 동작만 말하는 방식**은 잘 돼요.
+
+1. 새 대화창에 이 md 파일(GitHub에서 내려받기)과 [36색 팔레트](https://github.com/donkeyju/eclipse/blob/main/art/icons/eclipse36_icons_palette.png)를 첨부하고, 아래 첫 메시지를 붙여 넣어요.
+```
+The attached markdown file is the art spec for my game's monsters, and the attached image is the only palette allowed.
+Rules for this whole chat:
+- Make exactly ONE image per message of mine, for exactly ONE monster.
+- When I write "<monster name> <action>", find that monster's [DESCRIPTION] and size in the file, and follow the action table and the [MONSTER SPEC] and [STYLE] blocks exactly.
+- "<name> 디자인" = one design frame. After the design, keep that monster's look identical in every later sheet.
+- Reply with the image only, no explanation.
+Wait for my first request.
+```
+2. 그다음부터는 짧게만 쓰면 돼요: `박벌레 디자인` → `박벌레 걷기` → `박벌레 예고` → `박벌레 공격` → `박벌레 피격` → `박벌레 쓰러짐`
+3. 몬스터가 바뀌면 **새 대화창**에서 1번부터 다시 (한 창에 여러 마리를 그리면 모양이 섞여요).
+
 ## 쓰는 방법 (초보용 순서)
 
 1. 그림 도구 대화창을 **몬스터 하나당 하나** 엽니다.
