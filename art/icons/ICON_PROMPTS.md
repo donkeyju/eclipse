@@ -97,7 +97,7 @@ Make a row of 7 skill symbols, 32x32 cells, water element (blue tones from the a
 [ICON] [STYLE]
 ```
 
-### 4-6. 궁극기 아이콘 (40x40, 가로 3칸) — 두 원소 색을 섞음, 틀은 코드
+### 4-6. 궁극기 아이콘 (40x40, 가로 3칸) — 두 원소 색을 섞음, 틀은 코드 — 완료
 ```
 Make a row of 3 ultimate skill symbols, 40x40 cells, more detailed and dramatic than normal icons,
 each mixing two element colors:
@@ -120,3 +120,4 @@ Symbol fits inside the central 32x32.
 - 2026-12-06 불 축복 그림 8개 완료: art/icons/boons/fire/ (파일 이름 = 게임 속 축복 id). 팔레트 색에 1씩 어긋난 것만 맞춤
 - 2026-12-06 번개 축복 그림 6개 완료: art/icons/boons/lightning/
 - 2026-12-06 물 축복 그림 7개 완료: art/icons/boons/water/ (water_veil = 물 장막)
+- 2026-12-06 궁극기 3개 완료: art/icons/ult/ (fire_lightning=천벌의 화살, fire_water=일월식, lightning_water=뇌우). 지금 게임의 아이콘 전부 완료
