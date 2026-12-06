@@ -14,15 +14,15 @@
 # BOONS 추가
 	# --- 바람 (영등할망) ---
 	"gust_slash": {"el": "wind", "branch": "돌풍", "slot": "attack", "max": 5, "per": 20,
-		"name": "돌풍 베기", "desc": "3타째 적을 띄움 (부유)\n띄운 적에게 피해 +%d%%"},
+		"name": "돌풍 베기", "desc": "3타째 적을 띄움 (부유)\n띄운 적에게 피해 +%d%%", "bonus": {"range": 8}},
 	"wind_blade": {"el": "wind", "branch": "돌풍", "slot": "e", "max": 5, "per": 25,
 		"name": "바람 칼날", "desc": "E가 되돌아오는 바람 칼날로 바뀜\n피해 +%d%%"},
 	"tail_step": {"el": "wind", "branch": "순풍", "slot": "dash", "max": 5, "per": 10,
-		"name": "순풍 걸음", "desc": "대시 횟수 +1\n대시 쿨타임 -%d%%"},
+		"name": "순풍 걸음", "desc": "대시 횟수 +1\n대시 쿨타임 -%d%%", "bonus": {"dash_count_at": [1, 5], "dash_dist": 6}},
 	"back_wind": {"el": "wind", "branch": "순풍", "slot": "passive", "max": 5, "per": 6,
 		"name": "등바람", "desc": "이동 속도 +%d%%"},
 	"swift_cut": {"el": "wind", "branch": "순풍", "slot": "attack", "max": 5, "per": 12,
-		"name": "바람 가르기", "desc": "대시 직후 평타 피해 +%d%%"},
+		"name": "바람 가르기", "desc": "대시 직후 평타 피해 +%d%%", "bonus": {"crit": 3}},
 	"whirl_gather": {"el": "wind", "branch": "회오리", "slot": "q", "max": 5, "per": 20,
 		"name": "회오리 회전", "desc": "Q 회전 베기가 적을 한곳에 모음\n범위 +%d%%"},
 	"eddy_kill": {"el": "wind", "branch": "회오리", "slot": "passive", "max": 5, "per": 8,
@@ -35,16 +35,16 @@
 	"shatter": {"el": "ice", "branch": "서리", "slot": "passive", "max": 5, "per": 15,
 		"name": "서리 깨기", "desc": "빙결된 적을 쓰러뜨리면 얼음 파편\n(피해 %d)"},
 	"moon_edge": {"el": "ice", "branch": "달빛", "slot": "attack", "max": 5, "per": 20,
-		"name": "달빛 베기", "desc": "빙결된 적에게 평타 피해 +%d%%"},
+		"name": "달빛 베기", "desc": "빙결된 적에게 평타 피해 +%d%%", "bonus": {"range": 8}},
 	"full_moon": {"el": "ice", "branch": "달빛", "slot": "passive", "max": 5, "per": 6,
-		"name": "보름달", "desc": "치명타 확률 +%d%%\n치명타는 냉기 1 추가"},
+		"name": "보름달", "desc": "치명타 확률 +%d%%\n치명타는 냉기 1 추가", "bonus": {"crit": 6}},
 	"ice_wall": {"el": "ice", "branch": "빙벽", "slot": "q", "max": 5, "per": 20,
 		"name": "빙벽 세우기", "desc": "Q 뒤에 얼음 벽 (적 투사체를 막음)\n벽 체력 +%d"},
 	"ice_mirror": {"el": "ice", "branch": "빙벽", "slot": "dash", "max": 5, "per": 10,
-		"name": "얼음 거울", "desc": "대시 순간 맞은 공격을 얼려 되돌림\n(피해 %d)"},
+		"name": "얼음 거울", "desc": "대시 순간 맞은 공격을 얼려 되돌림\n(피해 %d)", "bonus": {"dash_dist": 5}},
 	# --- 어둠 (강림차사) ---
 	"mark_slash": {"el": "dark", "branch": "저승표", "slot": "attack", "max": 5, "per": 10,
-		"name": "저승표 베기", "desc": "평타에 저승표 (3초 뒤 터짐)\n폭발 피해 +%d"},
+		"name": "저승표 베기", "desc": "평타에 저승표 (3초 뒤 터짐)\n폭발 피해 +%d", "bonus": {"range": 8}},
 	"deep_mark": {"el": "dark", "branch": "저승표", "slot": "passive", "max": 5, "per": 15,
 		"name": "깊은 저승표", "desc": "저승표 폭발이 주변에 퍼짐\n범위 +%d%%"},
 	"soul_chain": {"el": "dark", "branch": "사슬", "slot": "e", "max": 5, "per": 25,
@@ -52,18 +52,18 @@
 	"chain_spin": {"el": "dark", "branch": "사슬", "slot": "q", "max": 5, "per": 20,
 		"name": "사슬 휘두르기", "desc": "Q 회전 베기가 적을 잠깐 묶음\n피해 +%d%%"},
 	"shadow_step": {"el": "dark", "branch": "그림자", "slot": "dash", "max": 5, "per": 15,
-		"name": "그림자 걸음", "desc": "대시 뒤 1초 동안 적이 못 봄\n다음 평타 피해 +%d%%"},
+		"name": "그림자 걸음", "desc": "대시 뒤 1초 동안 적이 못 봄\n다음 평타 피해 +%d%%", "bonus": {"dash_dist": 8, "dash_count_at": [5]}},
 	"reaper_edge": {"el": "dark", "branch": "그림자", "slot": "attack", "max": 5, "per": 15,
-		"name": "저승 낫", "desc": "체력 30%% 이하 적에게 평타 피해 +%d%%"},
+		"name": "저승 낫", "desc": "체력 30%% 이하 적에게 평타 피해 +%d%%", "bonus": {"crit": 3}},
 	"soul_reap": {"el": "dark", "branch": "그림자", "slot": "passive", "max": 5, "per": 2,
 		"name": "넋 거두기", "desc": "적을 쓰러뜨리면 체력 %d 회복"},
 	# --- 대지 (자청비) ---
 	"thorn_vine": {"el": "earth", "branch": "덩굴", "slot": "e", "max": 5, "per": 25,
 		"name": "가시 덩굴", "desc": "E가 땅을 따라 뻗는 덩굴로 바뀜 (속박)\n피해 +%d%%"},
 	"vine_slash": {"el": "earth", "branch": "덩굴", "slot": "attack", "max": 5, "per": 1,
-		"name": "덩굴 베기", "desc": "3타째 근처 적 %d명을 1초 묶음 (속박)"},
+		"name": "덩굴 베기", "desc": "3타째 근처 적 %d명을 1초 묶음 (속박)", "bonus": {"range": 8}},
 	"seed_plant": {"el": "earth", "branch": "씨앗", "slot": "attack", "max": 5, "per": 10,
-		"name": "씨앗 심기", "desc": "3타째 씨앗을 심어 2초 뒤 터짐\n(피해 %d)"},
+		"name": "씨앗 심기", "desc": "3타째 씨앗을 심어 2초 뒤 터짐\n(피해 %d)", "bonus": {"crit": 3}},
 	"seed_dash": {"el": "earth", "branch": "씨앗", "slot": "dash", "max": 5, "per": 6,
 		"name": "씨앗 뿌리기", "desc": "대시 자리에 씨앗 3개\n(피해 %d)"},
 	"sprout": {"el": "earth", "branch": "씨앗", "slot": "passive", "max": 5, "per": 3,
@@ -74,19 +74,19 @@
 		"name": "돌 피부", "desc": "받는 피해 -%d%%"},
 	# --- 꽃 (서천꽃밭 꽃감관) ---
 	"petal_slash": {"el": "flower", "branch": "개화", "slot": "attack", "max": 5, "per": 6,
-		"name": "꽃잎 베기", "desc": "평타에 개화 (쓰러지면 꽃이 터짐)\n(피해 %d)"},
+		"name": "꽃잎 베기", "desc": "평타에 개화 (쓰러지면 꽃이 터짐)\n(피해 %d)", "bonus": {"range": 8}},
 	"petal_spin": {"el": "flower", "branch": "개화", "slot": "q", "max": 5, "per": 20,
 		"name": "꽃잎 회오리", "desc": "Q 회전 베기가 꽃잎을 흩뿌려 개화\n범위 +%d%%"},
 	"seed_shot": {"el": "flower", "branch": "향기", "slot": "e", "max": 5, "per": 25,
 		"name": "꽃씨 탄", "desc": "E가 꽃씨 탄으로 바뀜 (맞은 적 약화)\n피해 +%d%%"},
 	"heavy_scent": {"el": "flower", "branch": "향기", "slot": "passive", "max": 5, "per": 6,
-		"name": "짙은 향기", "desc": "약화된 적이 주는 피해 -%d%%"},
+		"name": "짙은 향기", "desc": "약화된 적이 주는 피해 -%d%%", "bonus": {"crit": 3}},
 	"bloom_heal": {"el": "flower", "branch": "향기", "slot": "passive", "max": 5, "per": 2,
 		"name": "꽃향기", "desc": "개화가 터질 때 체력 %d 회복"},
 	"ripe_fruit": {"el": "flower", "branch": "열매", "slot": "passive", "max": 5, "per": 10,
 		"name": "탐스러운 열매", "desc": "엽전 얻는 양 +%d%%"},
 	"flower_path": {"el": "flower", "branch": "열매", "slot": "dash", "max": 5, "per": 6,
-		"name": "꽃길 걸음", "desc": "대시 자리에 꽃이 피어 적 약화\n(피해 %d)"},
+		"name": "꽃길 걸음", "desc": "대시 자리에 꽃이 피어 적 약화\n(피해 %d)", "bonus": {"dash_dist": 6}},
 
 # ULTIMATES 추가 (기존 3개 제외)
 	"fire+ice": {"name": "해달 가르기", "desc": "뜨거움과 차가움이 번갈아 터지는 십자 베기", "color": Color("ffffff")},  # 색은 두 원소 색 섞어 정하기
@@ -114,3 +114,12 @@
 	"dark+earth": {"name": "저승 문", "desc": "땅에 저승 문이 열려 적을 빨아들임", "color": Color("ffffff")},  # 색은 두 원소 색 섞어 정하기
 	"dark+flower": {"name": "싸움꽃", "desc": "서천꽃밭의 싸움꽃 향기에 적들이 서로 싸움", "color": Color("ffffff")},  # 색은 두 원소 색 섞어 정하기
 	"earth+flower": {"name": "자청비 꽃밭", "desc": "덩굴이 적을 묶고 꽃이 피어 그 자리를 지킴", "color": Color("ffffff")},  # 색은 두 원소 색 섞어 정하기
+
+# 기존 축복에 추가할 bonus (이 줄들의 값을 해당 축복에 "bonus": ... 로 넣기)
+#   flame_dash: "bonus": {"dash_dist": 6}
+#   thunder_hit: "bonus": {"crit": 3}
+#   gale_speed: "bonus": {"range": 8}
+#   bolt_dash: "bonus": {"dash_dist": 8}
+#   wave_slash: "bonus": {"range": 8}
+#   spring_slash: "bonus": {"crit": 3}
+#   mist_step: "bonus": {"dash_count_at": [5]}
