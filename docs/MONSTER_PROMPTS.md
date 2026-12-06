@@ -10,7 +10,7 @@
 그림 AI에게 이 파일 전체를 한 번에 "다 그려 줘"라고 하면 잘 안 돼요. 한 번에 그림 한 장만 만들 수 있고, 여러 마리를 한 장에 섞거나 크기·색이 제멋대로 바뀌어요.
 대신 **md를 규칙서로 먼저 주고, 그다음엔 이름과 동작만 말하는 방식**은 잘 돼요.
 
-1. 새 대화창에 이 md 파일(GitHub에서 내려받기)과 [36색 팔레트](https://github.com/donkeyju/eclipse/blob/main/art/icons/eclipse36_icons_palette.png)를 첨부하고, 아래 첫 메시지를 붙여 넣어요.
+1. 새 대화창에 이 md 파일(GitHub에서 내려받기)과 [38색 팔레트](https://github.com/donkeyju/eclipse/blob/main/art/palette/eclipse38_palette.png)를 첨부하고, 아래 첫 메시지를 붙여 넣어요.
 ```
 The attached markdown file is the art spec for my game's monsters, and the attached image is the only palette allowed.
 Rules for this whole chat:
@@ -30,7 +30,7 @@ Now draw ALL animations of this monster in ONE PNG laid out as a table: rows = d
 ## 쓰는 방법 (초보용 순서)
 
 1. 그림 도구 대화창을 **몬스터 하나당 하나** 엽니다.
-2. **팔레트 견본** [eclipse36_icons_palette.png](https://github.com/donkeyju/eclipse/blob/main/art/icons/eclipse36_icons_palette.png) (36색) 를 내려받아 첨부합니다. (이 색만 쓰게 하려고)
+2. **팔레트 견본** [eclipse38_palette.png](https://github.com/donkeyju/eclipse/blob/main/art/palette/eclipse38_palette.png) (38색) 를 내려받아 첨부합니다. (이 색만 쓰게 하려고)
 3. 아래 **디자인 1장 요청**을 붙여 넣어 기본 모습 1칸을 받습니다. 마음에 들 때까지 여기서 고칩니다.
 4. 같은 대화창에서, 3번 결과를 첨부한 채로 **동작 시트 요청**을 하나씩 붙여 넣습니다. (모양이 덜 바뀝니다)
 5. 받은 그림을 프로젝트 파일 `game/art/monsters/<스테이지>/<이름>/` 에 올리거나 채팅에 바로 붙이고 이 스레드에 알려 주세요. 크기·색·발 위치를 검사하고 30색으로 정리해 드려요.
