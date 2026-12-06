@@ -3,25 +3,25 @@
 > 만든 날: 2026-12-06 · 기준 도감: https://claude.ai/artifact/3Q2MBZHiaxbMqyPgU1Zf8w
 > 몬스터 이름·설정은 스토리 정리에 따라 바뀔 수 있어요. 바뀌면 이 파일의 해당 줄만 고치면 돼요.
 > 첨부 파일은 모두 GitHub 링크로 받아요 (링크 열기 → 오른쪽 위 다운로드 버튼).
-> 그림체 규칙은 `docs/ART_PROMPTS.md` 맨 위 "그림체 기준"과 같아요 (공용 30색, 1픽셀 외곽선, 계단식 명암).
+> 그림체 규칙은 `docs/ART_PROMPTS.md` 맨 위 "그림체 기준"과 같아요 (1픽셀 외곽선, 계단식 명암). **단, 팔레트는 2026-12-06부터 36색이 기본**이에요.
 
 ## 쓰는 방법 (초보용 순서)
 
 1. 그림 도구 대화창을 **몬스터 하나당 하나** 엽니다.
-2. **팔레트 견본** [eclipse30_swatch.png](https://github.com/donkeyju/eclipse/blob/main/art/palette/eclipse30_swatch.png) 를 내려받아 첨부합니다. (이 색만 쓰게 하려고)
+2. **팔레트 견본** [eclipse36_icons_palette.png](https://github.com/donkeyju/eclipse/blob/main/art/icons/eclipse36_icons_palette.png) (36색) 를 내려받아 첨부합니다. (이 색만 쓰게 하려고)
 3. 아래 **디자인 1장 요청**을 붙여 넣어 기본 모습 1칸을 받습니다. 마음에 들 때까지 여기서 고칩니다.
 4. 같은 대화창에서, 3번 결과를 첨부한 채로 **동작 시트 요청**을 하나씩 붙여 넣습니다. (모양이 덜 바뀝니다)
 5. 받은 그림을 프로젝트 파일 `game/art/monsters/<스테이지>/<이름>/` 에 올리거나 채팅에 바로 붙이고 이 스레드에 알려 주세요. 크기·색·발 위치를 검사하고 30색으로 정리해 드려요.
 
 **먼저 그릴 것 (게임에 바로 넣을 수 있는 순서):** 1스테이지 박벌레 → 씨앗 뱉개 → 굴러박 → 대박 괴물. 이 넷은 지금 게임의 슬라임·궁수·돌격병·보스 자리에 그림만 바꿔 끼우면 돼요.
 
-## ⚠ 팔레트 주의: 파란색이 없어요
+## 팔레트: 36색이 기본 (2026-12-06 결정)
 
-공용 30색에는 파랑·하늘색이 없어요 (보라 2색은 주인공 전용). 그래서
-- **달·물 계열** 몬스터는 **잿빛 회색 + 뼈색**으로 그리고, 그림자도 보라 대신 짙은 회색(#45404a)으로 넣어요. 차갑게 보이게 회색(#615a63, #857c80)과 연한 뼈빛 흰색(#e8c2a0)을 씁니다.
-- **번개 계열**은 밝은 노랑을 아주 작은 점에만 쓰고, 몸은 어두운 회색·갈색이에요.
-- **원소 색(불 주황, 번개 노랑, 물 파랑)은 게임 안 이펙트로 따로 칠합니다.** 몬스터 그림에는 넣지 않아요.
-- 아이콘·이펙트용으로 이미 정한 **36색 팔레트** [eclipse36_icons_palette.png](https://github.com/donkeyju/eclipse/blob/main/art/icons/eclipse36_icons_palette.png) 에는 물 #2f6fb0·#5aa0d8, 얼음 #a8d0e8 이 있어요. 달 몬스터에도 이 차가운 색을 쓸지 정하면 돼요 (아래 "정할 것"). 쓰기로 하면 4스테이지 요청 때만 30색 대신 36색 견본을 첨부해요.
+원래 30색에 물 #2f6fb0·#5aa0d8, 얼음 #a8d0e8, 번개 #f2e060, 바람 #6fb8a0, 꽃 #d87aa0 6색을 더한 **36색**을 몬스터·캐릭터·맵 모두의 기본 팔레트로 써요.
+- **달 계열** 몬스터: 잿빛 회색 + 물·얼음 3색으로 차갑게.
+- **번개·바람·꽃** 색은 몸의 작은 포인트(눈, 무늬, 꽃잎)에만. 빛나는 효과·탄은 게임 이펙트가 따로 그려요.
+- 어두운 분위기 규칙은 그대로: 가장 밝은 색(#f2c46a, #f2e060, #a8d0e8)은 아주 작은 점에만.
+- 달 보라 2색(#4a3a5e, #6e5a86)은 여전히 대별왕 전용.
 
 ## 공통 규격 (모든 몬스터 요청 끝에 붙이기)
 
@@ -36,7 +36,7 @@
 - Same shape, size and colors in every frame. Max 12 colors per monster (elites 14, bosses 20).
 - No effects: no slash trails, no glow, no projectiles, no element colors on the body (the game draws them).
 [STYLE]
-- Use ONLY the colors in the attached 30-color palette image; no other colors.
+- Use ONLY the colors in the attached 36-color palette image; no other colors.
 - Dark night mood, readable silhouette on a dark floor: a 1-pixel lighter rim on the top edge only.
 - Shading in 2-3 hard steps, never smooth gradients. No anti-aliasing, blur or noise.
 - 1-pixel outline in the darkest palette color (#0d0a10).
@@ -109,7 +109,7 @@ A huge gourd monster from the sky vine: a giant cracked ivory-and-ochre gourd bo
 
 ---
 
-## 2스테이지 — 천지왕의 궁전 (천둥 계열: 단청 붉은색 #8a2a2a·#a8321c, 금빛 대신 바랜 황토 #b0844a, 회색 돌)
+## 2스테이지 — 천지왕의 궁전 (천둥 계열: 번개 노랑 #f2e060은 작은 점만, 단청 붉은색 #8a2a2a·#a8321c, 금빛 대신 바랜 황토 #b0844a, 회색 돌)
 
 | 이름 | 역할 | [DESCRIPTION] |
 |---|---|---|
@@ -124,7 +124,7 @@ A huge gourd monster from the sky vine: a giant cracked ivory-and-ochre gourd bo
 ```
 Two palace gate generals that are a matched pair, drawn in the same style and size:
 (1) Sun Gate General: tall armored general in rust-red and dull orange armor, a round sun disk on the helmet, wielding a broad sword.
-(2) Moon Gate General: tall armored general in ash-grey and bone-white armor, a crescent on the helmet, wielding a long ice spear.
+(2) Moon Gate General: tall armored general in ash-grey and icy blue armor, a crescent on the helmet, wielding a long ice spear.
 Stern faces, heavy capes. [MONSTER SPEC with SIZE=96]
 ```
 보스 동작(각각): 디자인 1 / 걷기 4 / 휘두르기(예고 2 + 공격 3) / 던지기(달문장) 또는 불칼(해문장) 3 / 분노 1 / 피격 1 / 쓰러짐 5
@@ -150,30 +150,30 @@ The second sun as a living boss: a huge dark-red sun disk with a stern ancient f
 
 ---
 
-## 4스테이지 — 달 사냥 (달 계열: 잿빛 회색 #45404a·#615a63·#857c80 + 뼈색 #e8c2a0, 파랑 없음)
+## 4스테이지 — 달 사냥 (달 계열: 잿빛 회색 #45404a·#615a63·#857c80 + 물·얼음 #2f6fb0·#5aa0d8·#a8d0e8)
 
 | 이름 | 역할 | [DESCRIPTION] |
 |---|---|---|
-| 옥토끼 | 졸개 | `a small frost moon rabbit with ash-white fur, long ears, cold pale eyes, sharp tiny teeth; hops in packs` |
+| 옥토끼 | 졸개 | `a small frost moon rabbit with ash-white fur with icy blue shading, long ears, cold pale blue eyes, sharp tiny teeth; hops in packs` |
 | 방아 토끼 | 사수 (곡사) | `a moon rabbit standing at a wooden mortar with a long pestle (the rabbit pounding rice on the moon), grey fur, ready to fling chunks of ice` |
 | 불개 | 돌진 | `a gaunt black dog from the dark kingdom (bulgae) that bites the sun and moon: shaggy soot-black fur, glowing ember-red eyes and mouth, long legs, low hunting pose` |
-| 얼음 거북 | 방패 | `a big frozen turtle with a thick grey-white cracked ice shell, stubby legs, it can pull into its shell` (추가: 웅크림 2칸, 뒤집힘 2칸) |
+| 얼음 거북 | 방패 | `a big frozen turtle with a thick pale-blue cracked ice shell, stubby legs, it can pull into its shell` (추가: 웅크림 2칸, 뒤집힘 2칸) |
 | 달무리 무녀 | 지원 | `a pale shaman spirit in a grey-white hanbok with long sleeves and a moon-halo headdress, holding a bell rattle, face half hidden by hair` |
 | **까막나라 큰불개** | 엘리트 (64) | `an elite giant bulgae fire-dog: huge soot-black wolf-like dog with a mane of dark smoke, ember-red eyes and burning mouth, chains of the dark kingdom on its neck` |
 
 **두 번째 달 (보스, SIZE=128)**
 ```
-The second moon as a living boss: a huge ash-white moon with a sorrowful stern face, cracked like ice, floating; draw 3 versions of the same moon face: crescent, half moon, full moon. Cold, silent, dark around it. [MONSTER SPEC with SIZE=128]
+The second moon as a living boss: a huge ash-white moon with icy blue shadows and a sorrowful stern face, cracked like ice, floating; draw 3 versions of the same moon face: crescent, half moon, full moon. Cold, silent, dark around it. [MONSTER SPEC with SIZE=128]
 ```
 보스 동작: 모양별 디자인 3 / 떠 있기 4 / 초승달 낫 베기 4 / 반달 얼음 폭풍 예고 2 + 공격 3 / 보름달 얼음 기둥 3 / 지침(그로기) 2 / 쓰러짐 6
 
 ---
 
-## 5스테이지 — 서천꽃밭 (섞임: 꽃 색으로 계열 표시 — 붉은 꽃 #a8321c, 흰 꽃 #e8c2a0, 노란 꽃 #b0844a)
+## 5스테이지 — 서천꽃밭 (섞임: 꽃 색으로 계열 표시 — 붉은 꽃 #a8321c = 해, 푸른 꽃 #5aa0d8 = 달, 노란 꽃 #f2e060 = 천둥, 분홍 #d87aa0 장식)
 
 | 이름 | 역할 | [DESCRIPTION] |
 |---|---|---|
-| 시든 꽃망울 | 졸개 | `a small wilted flower bud creature with drooping petals and root legs; draw 3 color variants side by side: red, white, yellow` |
+| 시든 꽃망울 | 졸개 | `a small wilted flower bud creature with drooping petals and root legs; draw 3 color variants side by side: red, blue, yellow` |
 | 꽃가루 사수 | 사수 | `a tall flower spirit with a wide open blossom head that shoots pollen, thin stem body, leaf arms` |
 | 해무사 | 돌진·방패 | `an elite sun soldier of the rival prince: dull gold and rust-red armor, a sun disk shield, a plumed helmet, proud stance` |
 | 싸움꽃 | 지원 | `a fierce red flower of strife from the western flower garden: jagged red petals like flames, thorny stem, an angry face in the center` |
@@ -190,5 +190,5 @@ The hero's twin brother as the final boss, same height, face shape and proportio
 
 ## 정할 것
 
-1. **달 몬스터 색:** 30색에는 파랑이 없어서 지금은 회색·뼈색으로 그리게 했어요. 아이콘용 36색 팔레트의 물·얼음 3색(#2f6fb0, #5aa0d8, #a8d0e8)을 4스테이지 몬스터에도 쓸지 정해 주세요. (추천: 그림자·포인트에만 조금 써서 달 느낌만 살리기)
+1. ~~달 몬스터 색~~ → **결정: 36색을 기본 팔레트로** (2026-12-06).
 2. **보스 크기:** 일반 보스 96, 해·달 128로 잡았어요. 휴대폰 화면(780x360)에서 너무 크면 줄일게요.
