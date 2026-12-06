@@ -49,7 +49,7 @@ Make a row of 3 element emblems, each drawn on an exact 24x24 pixel grid:
 ```
 (2차) 바람 = 소용돌이 바람 세 줄 / 얼음 = 육각 서리 결정 + 초승달 / (3차) 어둠 = 저승 사슬 고리 / 대지 = 씨앗에서 나온 덩굴 / 꽃 = 다섯 잎 서천꽃
 
-### 4-2. 원소 없는 신 문양 (24x24, 가로 3칸)
+### 4-2. 원소 없는 신 문양 (24x24, 가로 3칸) — 완료
 ```
 Make a row of 3 emblems, each drawn on an exact 24x24 pixel grid:
 1) Samseung Halmang, goddess of birth: a red thread spool with a small flower.
@@ -116,3 +116,4 @@ Symbol fits inside the central 32x32.
 
 ## 6. 진행 상황
 - 2026-12-06 원소 문양 불·번개·물 완료 (24x24): art/icons/elements/ — 사용자 확인 대기. 16px는 너무 작아 24px로 바꿈 (스킬 아이콘 구석엔 원소 색 점만).
+- 2026-12-06 원소 없는 신 문양 완료: art/icons/gods/ (실타래 옆 꽃 흔적 지움, 잎맥 청록→어두운 색으로 손봄)
