@@ -26,7 +26,7 @@ window/handheld/orientation=4
 
 [gui]
 
-theme/custom_font="res://fonts/Sam3KRFont.ttf"
+theme/custom_font="res://fonts/DOSMyungjo.ttf"
 theme/default_font_size=12
 
 [rendering]

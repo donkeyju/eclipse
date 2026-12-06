@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://uh3evt1vronw"
-path="res://.godot/imported/Sam3KRFont.ttf-2bf82d3ec291a02b2c193169616aeb59.fontdata"
+uid="uid://d02sw6snbh447"
+path="res://.godot/imported/DOSMyungjo.ttf-b30f8537a013e0512566593e49e73b89.fontdata"
 
 [deps]
 
-source_file="res://fonts/Sam3KRFont.ttf"
-dest_files=["res://.godot/imported/Sam3KRFont.ttf-2bf82d3ec291a02b2c193169616aeb59.fontdata"]
+source_file="res://fonts/DOSMyungjo.ttf"
+dest_files=["res://.godot/imported/DOSMyungjo.ttf-b30f8537a013e0512566593e49e73b89.fontdata"]
 
 [params]
 
