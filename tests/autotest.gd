@@ -20,6 +20,7 @@ var dev_boss := false
 
 var hug_done := false
 var motion_done := false
+var mago_shot := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -85,7 +86,7 @@ func _process(delta: float) -> void:
 		for i in main.current_rewards.size():
 			if main.current_rewards[i]["type"] == "ult":
 				idx = i
-		print("room ", main.room, " ", main.state, " pick ", main.current_rewards[idx]["title"], " held=", main.held_elements())
+		print("room ", main.room, " ", main.state, " pick ", main.current_rewards[idx]["title"], " held=", main.held_elements(), (" curses=" + str(main.curses) if not main.curses.is_empty() else ""))
 		main.choose_reward(idx)
 		if main.hud.reward_panel.visible and main.state == "shop" and main.current_rewards[-1]["type"] == "leave":   # 장터에서 돈이 모자라면 나가기
 			main.choose_reward(main.current_rewards.size() - 1)
@@ -120,6 +121,14 @@ func _process(delta: float) -> void:
 		for g in main.entities.get_children():
 			if g is Gate and (best == null or g.position.distance_to(p.position) < best.position.distance_to(p.position)):
 				best = g
+		# 마고할미 시험 (MAGO=1): 문양이 있으면 문 대신 문양으로 감
+		if OS.get_environment("MAGO") == "1":
+			for g in main.entities.get_children():
+				if g is MagoTile and g.kind == "tile" and not g.used:
+					best = g
+					if not mago_shot:
+						mago_shot = true
+						_shot("mago_tile")
 		if best != null:
 			_walk_to(p, best.position)
 			stuck += delta
@@ -288,7 +297,7 @@ func _shot(tag: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	shots += 1
-	if shots > 18: return
+	if shots > 40: return
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("/tmp/shots/%02d_%s_room%d.png" % [shots, tag, main.room])

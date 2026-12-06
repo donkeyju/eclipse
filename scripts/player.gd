@@ -30,7 +30,8 @@ var dash_time := 0.0
 var dash_cd := 0.0
 var dash_extra := 0.0         # 낭떠러지 위에서 더 날아간 시간
 var last_ground := Vector2.ZERO  # 마지막으로 밟은 땅 위치
-var dash_charges := 2          # 남은 대시 횟수 (최대 2)
+var dash_charges := 2          # 남은 대시 횟수
+var max_dash := 2              # 대시 최대 횟수 (마고할미 보상으로 +1 가능)
 var dash_recharge := 0.0       # 다음 대시가 충전되기까지 남은 시간
 var dash_dir := Vector2.ZERO
 var invuln := 0.0             # 무적 남은 시간
@@ -193,6 +194,8 @@ func reset_stats() -> void:
 	speed = 85.0   # v0.7: 화면이 1.5배 커져서 이동이 빨라 보였음 → 낮춤
 	dash_cooldown = DASH_COOLDOWN * (1.0 - 0.08 * GameData.tree_level("dash"))
 	lives = 0
+	max_dash = 2
+	dash_charges = 2
 	if "crescent" in GameData.owned_decor:
 		max_hp += 15.0
 	if "ribbon" in GameData.owned_decor:
@@ -334,14 +337,15 @@ func _process(delta: float) -> void:
 
 	# --- 행동 입력 ---
 	# 대시는 2번까지 연속으로 쓸 수 있고, 한 번씩 다시 충전됨
-	if dash_charges < 2:
+	dash_charges = mini(dash_charges, dash_max())
+	if dash_charges < dash_max():
 		dash_recharge -= delta
 		if dash_recharge <= 0.0:
 			dash_charges += 1
 			dash_recharge = dash_cooldown * 1.6
 	if Input.is_action_just_pressed("dash") and dash_cd <= 0.0 and dash_charges > 0:
 		dash_charges -= 1
-		if dash_charges == 1:
+		if dash_charges == dash_max() - 1:
 			dash_recharge = dash_cooldown * 1.6
 		dash_dir = move.normalized() if move.length() > 0.1 else facing
 		dash_time = DASH_TIME
@@ -738,6 +742,8 @@ func take_damage(amount: float, from_floor := false) -> void:
 		main.spawn_effect("text", position, {"text": "막음!", "color": Color("7cc4ff")})
 		Sfx.play("water", 0.0)
 		return
+	if main.curse_on("dmg_up"):
+		amount *= 1.25   # 마고할미 저주: 받는 피해 +25%
 	hp -= amount
 	hurt_flash = 0.25
 	if from_floor:
@@ -782,7 +788,14 @@ func use_life() -> void:
 
 
 func heal(amount: float) -> void:
+	if main.curse_on("no_heal"):
+		return   # 마고할미 저주: 회복 안 됨
 	hp = min(hp + amount, max_hp)
+
+
+# 대시 최대 횟수 (마고할미 저주 "대시 1번만"이면 1)
+func dash_max() -> int:
+	return 1 if main.curse_on("dash_one") else max_dash
 
 
 # 지금 칸의 찌그러짐 값: x = 가로 배율, y = 세로 배율, z = 앞으로 내미는 픽셀

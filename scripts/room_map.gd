@@ -141,6 +141,17 @@ const LAYOUTS := {
 		"#.....S......",
 	],
 }
+# v0.9: 마고할미 방 (몬스터 없는 좁은 방, m = 마고할미가 서는 자리)
+const MAGO_LAYOUT := [   # 가로·세로 칸 수가 같아야 함 (대각선 뒤집기 때문)
+	"###G##G#",
+	"#.......",
+	"#.,,,,..",
+	"#.,m,,..",
+	"#.,,,,..",
+	"#.......",
+	"#...S...",
+	"#.......",
+]
 const FIGHT_LAYOUTS := ["plaza", "ell", "lanes", "islands", "totems"]
 
 var main
@@ -177,7 +188,7 @@ static func load_textures() -> void:
 func build(_main, layout_name: String, seed_value: int) -> void:
 	main = _main
 	load_textures()
-	var rows: Array = LAYOUTS[layout_name]
+	var rows: Array = MAGO_LAYOUT if layout_name == "mago" else LAYOUTS[layout_name]
 	h = rows.size()
 	w = rows[0].length()
 	grid.clear()
@@ -211,6 +222,8 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 					gb.variant = "pillar"
 					main.add_entity(gb)
 					gate_blocks.append(gb)
+				"m":
+					market_cell = Vector2i(x, y)   # 마고할미 자리 (main 이 할머니를 세움)
 				"M":
 					market_cell = Vector2i(x, y)
 					var stall := Obstacle.new()
@@ -270,7 +283,7 @@ func blocked_cell(c: Vector2i, fly := false) -> bool:
 		return false
 	if ch == "G":
 		return not gates_open   # 문이 열리면 지나갈 수 있음
-	return ch in ["#", " ", "t", "T", "d", "f", "w", "s", "h", "M", "1", "2", "3", "4", "5", "6"]
+	return ch in ["#", " ", "t", "T", "d", "f", "w", "s", "h", "M", "m", "1", "2", "3", "4", "5", "6"]
 
 
 # 원(위치 + 반지름)이 막힌 칸에 걸리나?

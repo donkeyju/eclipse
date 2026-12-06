@@ -62,6 +62,13 @@ var revive_used := false
 var shake_amount := 0.0
 var camera: Camera2D
 var hitstop_end_ms := 0   # 히트스톱이 끝나는 시각 (밀리초)
+# v0.9 마고할미
+const MAGO_CHANCE := 0.10        # 방을 깰 때마다 문양이 생길 확률
+const MAGO_MIN_ROOM := 3         # 1스테이지 3번 방부터
+var curses := {}                 # 걸린 저주: 이름 -> 남은 방 수 (-1 = 이번 판 끝까지)
+var mago_queue: Array = []       # 마고할미 보상으로 연달아 고를 것들 (원소·축복)
+var in_mago := false             # 지금 마고할미 방에 있는지
+var extra_gate_stage := 0        # 이 스테이지 동안 보상 문 +1
 
 
 func _ready() -> void:
@@ -167,6 +174,10 @@ func start_run() -> void:
 	coins = 15 * GameData.tree_level("coin")
 	revive_used = false
 	shop_seen = false
+	curses = {}
+	mago_queue = []
+	in_mago = false
+	extra_gate_stage = 0
 	_build_room("plaza")
 	state = "start"
 	# 첫 보상 = 시작 강화 고르기 (원소마다 평타 강화 하나씩)
@@ -221,6 +232,7 @@ func dev_jump_to_boss() -> void:
 
 
 func _next_room(reward: Dictionary) -> void:
+	in_mago = false
 	room += 1
 	wave = 0
 	room_reward = reward
@@ -245,6 +257,9 @@ func _next_room(reward: Dictionary) -> void:
 
 
 func _spawn_wave(list: Array) -> void:
+	list = list.duplicate()
+	if wave == 0 and curse_on("more_enemies") and not "boss" in list:
+		list.append_array(["slime", "slime"])   # 저주: 방마다 적 +2
 	for kind in list:
 		var pos := room_map.random_free_spot(player.position, 90.0, 230.0)
 		if kind == "boss":
@@ -268,11 +283,14 @@ func spawn_enemy(kind: String, pos: Vector2) -> Enemy:
 	var e := Enemy.new()
 	e.setup(self, kind, room)
 	e.position = clamp_to_arena(pos, 8)
+	if curse_on("enemy_fast"):
+		e.speed *= 1.2   # 저주: 적 속도 +20%
 	entities.add_child(e)
 	return e
 
 
 func _room_cleared() -> void:
+	_tick_curses()
 	if room >= MAX_ROOMS:
 		_open_boss_reward()
 		return
@@ -354,11 +372,27 @@ func _open_gates() -> void:
 			else:
 				rewards.append({"type": "baksi"})
 		rewards.shuffle()
-	for i in cells.size():
+	var spots := []
+	for c in cells:
+		spots.append(room_map.cell_center(c))
+	# 마고할미 보상 "갈림길 하나 더": 방 안쪽에 문 하나를 더 세움
+	if extra_gate_stage == stage and room < MAX_ROOMS - 1:
+		var extra_el: Array = held_elements() if held_elements().size() >= 2 else GameData.ELEMENTS.keys()
+		rewards.append({"type": "element", "el": extra_el[randi() % extra_el.size()]})
+		spots.append(room_map.random_free_spot(player.position, 50.0, 110.0))
+	for i in spots.size():
 		var g := Gate.new()
-		g.setup(self, room_map.cell_center(cells[i]), rewards[i])
+		g.setup(self, spots[i], rewards[i])
+		g.masked = curse_on("hide_gates")   # 저주: 문 위 보상 그림 숨김
 		entities.add_child(g)
 	hud.show_message("문이 열렸다! 원하는 보상의 문으로 들어가세요", Color("ffe14d"), 2.5)
+	# 마고할미의 문양: 3번 방부터, 10% 확률로 문들 말고 하나 더 생김 (마고할미 방 안에서는 안 생김)
+	var force := OS.get_environment("MAGO") == "1"
+	if not in_mago and room >= MAGO_MIN_ROOM and room < MAX_ROOMS - 1 and (force or randf() < MAGO_CHANCE):
+		var tile := MagoTile.new()
+		tile.setup(self, room_map.random_free_spot(player.position, 40.0, 100.0), "tile")
+		entities.add_child(tile)
+		hud.show_message("바닥에 보랏빛 문양이 떠올랐다… (마고할미)", Color("d8b8ff"), 2.5)
 
 
 func enter_gate(reward: Dictionary) -> void:
@@ -459,6 +493,8 @@ func choose_reward(index: int) -> void:
 		current_rewards = r["back"]
 		hud.show_rewards(drop_back_title, current_rewards)
 		return
+	if r["type"] == "mago":
+		_apply_mago(r)
 	if r["type"] == "shop_item":
 		if coins < r["price"]:
 			hud.show_message("엽전이 모자라요", Color("ff8080"))
@@ -474,6 +510,8 @@ func choose_reward(index: int) -> void:
 			_next_room({"type": "element", "el": els[randi() % els.size()]})
 		"room_reward", "shop":
 			_open_gates()
+		"mago":
+			_mago_next()
 		"boss_reward":
 			_victory()
 
@@ -509,6 +547,11 @@ func _apply_reward(r: Dictionary) -> void:
 			pass
 		"skip":
 			add_coins(15)
+		"bless_hp":
+			player.max_hp += 15.0
+			player.heal(30.0)
+		"bless_power":
+			player.power += 0.08
 
 
 # ===== 원소 버리기 경고 (원소는 2개까지) =====
@@ -756,6 +799,119 @@ func drop_coins(pos: Vector2, amount: int) -> void:
 
 
 func add_coins(v: int) -> void:
+	if curse_on("no_coins"):
+		spawn_effect("text", player.position, {"text": "저주: 엽전 없음", "color": Color("b090d0")})
+		return
 	coins += v
 	Sfx.play("pick", 0.0)
 	spawn_effect("text", player.position, {"text": "+%d" % v, "color": Color("e8b83a"), "lift": 10.0})
+
+
+# ===== v0.9 마고할미 방 =====
+func curse_on(id: String) -> bool:
+	return curses.has(id)
+
+
+# 싸움 방을 하나 깰 때마다 저주의 남은 방 수가 1씩 줄어듦
+func _tick_curses() -> void:
+	for id in curses.keys():
+		if curses[id] > 0:
+			curses[id] -= 1
+			if curses[id] == 0:
+				curses.erase(id)
+				hud.show_message("저주가 풀렸다: " + MagoData.CURSES[id]["name"], Color("d8b8ff"), 2.0)
+
+
+# 문양을 밟으면: 몬스터 없는 좁은 방 → 마고할미가 선택지를 내밈
+func enter_mago() -> void:
+	if state != "gates":
+		return
+	in_mago = true
+	state = "mago"
+	_build_room("mago")
+	var halmi := MagoTile.new()
+	halmi.setup(self, room_map.cell_center(room_map.market_cell), "halmi")
+	entities.add_child(halmi)
+	hud.show_message("마고할미: \"달콤한 것엔 늘 값이 따르지…\"", Color("d8b8ff"), 2.5)
+	get_tree().create_timer(1.0, false).timeout.connect(_open_mago_cards)
+
+
+func _open_mago_cards() -> void:
+	if state != "mago":
+		return
+	var upgradable := 0
+	for id in player.boons.keys():
+		if player.lv(id) < GameData.BOONS[id]["max"]:
+			upgradable += 1
+	var opts := MagoData.make_options(randi_range(2, 3), upgradable >= 2)
+	var cards := []
+	for o in opts:
+		var rw: Dictionary = MagoData.REWARDS[o["reward"]]
+		cards.append({"type": "mago", "reward": o["reward"], "curse": o["curse"], "color": Color("9a6ad0"),
+			"title": rw["name"],
+			"desc": "보상: %s\n저주: %s" % [rw["desc"], MagoData.curse_text(o["curse"])]})
+	cards.append({"type": "leave", "color": Color("909090"), "title": "거절하고 나가기", "desc": "아무것도 받지 않음"})
+	current_rewards = cards
+	_open_reward("마고할미 — 보상과 저주는 한 쌍이란다")
+
+
+# 고른 선택지의 보상과 저주를 적용
+func _apply_mago(r: Dictionary) -> void:
+	var cid: String = r["curse"]
+	var rooms: int = MagoData.CURSES[cid]["rooms"]
+	curses[cid] = rooms
+	if cid == "maxhp_down":
+		player.max_hp = maxf(player.max_hp - 20.0, 20.0)
+		player.hp = minf(player.hp, player.max_hp)
+	match r["reward"]:
+		"element2":
+			for i in 2:
+				var els: Array = held_elements() if held_elements().size() >= 2 else GameData.ELEMENTS.keys()
+				mago_queue.append({"kind": "element", "el": els[randi() % els.size()]})
+		"bless2":
+			mago_queue.append({"kind": "bless"})
+			mago_queue.append({"kind": "bless"})
+		"skill_up2":
+			var ids := []
+			for id in player.boons.keys():
+				if player.lv(id) < GameData.BOONS[id]["max"]:
+					ids.append(id)
+			ids.shuffle()
+			var names := []
+			for id in ids.slice(0, 2):
+				player.boons[id] = player.lv(id) + 1
+				names.append("%s Lv%d" % [GameData.BOONS[id]["name"], player.boons[id]])
+			hud.show_message("강화: " + ", ".join(names), Color("d8b8ff"), 2.5)
+		"coins":
+			coins += 200
+			GameData.baksi += 1
+			GameData.save_game()
+		"maxhp":
+			player.max_hp += 30.0
+			player.hp += 30.0
+		"dash_plus":
+			player.max_dash += 1
+			player.dash_charges = player.dash_max()
+		"shard":
+			GameData.relic_shards += 1
+			GameData.save_game()
+		"extra_gate":
+			extra_gate_stage = stage
+	hud.show_message("저주를 받았다: " + MagoData.curse_text(cid), Color("b090d0"), 2.5)
+
+
+# 마고할미 보상으로 남은 고르기(원소·축복)가 있으면 이어서, 없으면 문을 엶
+func _mago_next() -> void:
+	if mago_queue.is_empty():
+		_open_gates()
+		return
+	var q: Dictionary = mago_queue.pop_front()
+	if q["kind"] == "element":
+		current_rewards = _boon_cards(q["el"])
+		_open_reward("%s의 힘 — 하나를 고르세요 (마고할미)" % GameData.ELEMENTS[q["el"]]["god"])
+	else:
+		current_rewards = [
+			{"type": "bless_hp", "color": Color("ffb0c8"), "title": "삼승할망의 축복", "desc": "최대 체력 +15\n체력 30 회복"},
+			{"type": "bless_power", "color": Color("ffd25a"), "title": "꽃감관의 축복", "desc": "공격력 +8%"},
+		]
+		_open_reward("축복 — 하나를 고르세요 (마고할미)")

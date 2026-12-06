@@ -74,7 +74,7 @@ func _on_draw() -> void:
 	c.draw_string(GameData.small_font, Vector2(700, 14), "영혼석 %d" % GameData.soul_gems, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("b9a0ff"))
 
 	# 대시 횟수 (작은 칸 2개)
-	for i in 2:
+	for i in p.dash_max():
 		c.draw_rect(Rect2(172 + i * 9, 7, 7, 6), Color("9fd8ff") if i < p.dash_charges else Color("2a3040"))
 	# 목숨 (하트) / 엽전
 	for i in p.lives:
@@ -90,6 +90,13 @@ func _on_draw() -> void:
 		by += 11.0
 	if p.shield > 0:
 		c.draw_string(GameData.small_font, Vector2(8, by), "물 장막 %d" % p.shield, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("c8d8ff"))
+		by += 11.0
+	# 마고할미 저주 (보라색)
+	for cid in main.curses.keys():
+		var left: int = main.curses[cid]
+		var txt := "저주: %s" % MagoData.CURSES[cid]["name"] + ("" if left < 0 else " (방 %d)" % left)
+		c.draw_string(GameData.small_font, Vector2(8, by), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("b090d0"))
+		by += 11.0
 
 	# 스킬 칸 (화면 아래 왼쪽): Q 평타 스킬 / E 발사 스킬 / R 궁극기
 	var e_names := {"moon_blade": "월광 표창", "fire_ball": "화염구", "bolt_spear": "번개 창", "water_arrow": "물살 화살"}
