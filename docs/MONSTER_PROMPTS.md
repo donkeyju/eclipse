@@ -20,7 +20,11 @@ Rules for this whole chat:
 - Reply with the image only, no explanation.
 Wait for my first request.
 ```
-2. 그다음부터는 짧게만 쓰면 돼요: `박벌레 디자인` → `박벌레 걷기` → `박벌레 예고` → `박벌레 공격` → `박벌레 피격` → `박벌레 쓰러짐`
+2. **추천: 한 장짜리 통합본 PNG로 받기.** 디자인이 정해지면 `<이름> 전체 시트` 라고 하고 아래 문장을 붙여요. 받은 한 장을 올려 주면 칸을 잘라서 48픽셀로 정리해 드려요. (zip은 AI가 줄이다가 망가질 때가 있어요)
+```
+Now draw ALL animations of this monster in ONE PNG laid out as a table: rows = design(1), walk(4), windup(2), attack(3), hit(1), death(4); left half = facing south-west, right half = facing north-west (back 3/4 view, face mostly hidden, facing up-left). Solid #FF00FF background, the monster the SAME size in every cell, clear empty space between frames, no text inside the cells.
+```
+   한 장씩 따로 받고 싶으면 그다음처럼 짧게만 쓰면 돼요: `박벌레 디자인` → `박벌레 걷기` → `박벌레 예고` → `박벌레 공격` → `박벌레 피격` → `박벌레 쓰러짐`
 3. 몬스터가 바뀌면 **새 대화창**에서 1번부터 다시 (한 창에 여러 마리를 그리면 모양이 섞여요).
 
 ## 쓰는 방법 (초보용 순서)
