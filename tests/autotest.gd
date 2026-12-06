@@ -19,6 +19,7 @@ var orb_shot := false
 var dev_boss := false
 
 var hug_done := false
+var motion_done := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -149,6 +150,55 @@ func _process(delta: float) -> void:
 		print("highest-first ratio: ", hi / 200.0)
 		get_tree().quit()
 		return
+	# 동작 캡처 (MOTIONSHOT=1): 4방향으로 휘두르는 순간과 대시를 찍음 (xvfb 에서)
+	if OS.get_environment("MOTIONSHOT") == "1" and main.room == 1 and not motion_done:
+		if t < 2.0:
+			return
+		motion_done = true
+		GameData.mouse_aim = false
+		for o in get_tree().get_nodes_in_group("enemies"):
+			o.position = p.position + Vector2(120, 120)
+			o.speed = 0.0
+		var names := ["SW", "NW", "NE", "SE"]
+		var screen_dirs := [Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1)]
+		for i in 4:
+			var best := Vector2.RIGHT
+			var best_dot := -9.0
+			for k in 16:
+				var fd := Vector2.RIGHT.rotated(TAU * k / 16.0)
+				var dd: float = main.floor_dir_to_screen(fd).normalized().dot(screen_dirs[i].normalized())
+				if dd > best_dot:
+					best_dot = dd
+					best = fd
+			p.facing = best
+			p.aim = best
+			p.attack_cd = 0.0
+			p.combo_window = 0.0
+			p.attack_buffer = 0.25
+			await get_tree().create_timer(Player.hit_time("attack1") + 0.01).timeout
+			await _shot("swing_" + names[i])
+			await get_tree().create_timer(0.6).timeout
+			p.play_anim("idle")
+			p._face(best)
+			await get_tree().create_timer(0.2).timeout
+			await _shot("idle_" + names[i])
+		p.dash_dir = Vector2(-1, 0)
+		p.dash_time = Player.DASH_TIME
+		p.play_anim("dash", true)
+		p._face(p.dash_dir)
+		await get_tree().create_timer(0.12).timeout
+		await _shot("dash")
+		p.combo_window = 1.0
+		p.attack_step = 2
+		p.attack_cd = 0.0
+		p.attack_buffer = 0.25
+		await get_tree().create_timer(Player.hit_time("attack3") + 0.03).timeout
+		await _shot("attack3")
+		Input.action_release("move_left")
+		get_tree().quit()
+		return
+	if OS.get_environment("MOTIONSHOT") == "1" and main.room == 1:
+		return
 	# 붙은 적 때리기 시험 (HUGTEST=1): 등 뒤·옆에 딱 붙은 적을 제자리 공격으로 맞히는지
 	if OS.get_environment("HUGTEST") == "1" and main.room == 1 and not hug_done:
 		var es = get_tree().get_nodes_in_group("enemies")
@@ -242,6 +292,8 @@ func _shot(tag: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("/tmp/shots/%02d_%s_room%d.png" % [shots, tag, main.room])
+	var sp: Vector2 = main.player.get_global_transform_with_canvas().origin
+	print("SHOTPOS %02d %d %d" % [shots, sp.x, sp.y])
 
 
 # 칸 단위 길찾기(BFS): 벽에 막히지 않게 다음 칸 중심을 목표로 삼음
