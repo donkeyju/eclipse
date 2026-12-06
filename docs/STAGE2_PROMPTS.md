@@ -17,13 +17,13 @@
 
 ---
 
-## ① 디자인 요청 공통 꼬리 (모든 디자인 요청 끝에 붙어 있음)
+## ① 디자인 요청 공통 꼬리 — 아래 요청문 끝의 `[SPEC]` 자리에 이 문장을 붙여 넣어요
 
 ```
 [SPEC] Strict pixel art for a dark isometric action game. ONE frame, [SIZE]x[SIZE] art pixels, upscaled exactly 8x (every art pixel is a perfect 8x8 block). Facing south-west (lower-left), 3/4 view. Solid #FF00FF background, no text, no effects or glow. Use ONLY the attached 38-color palette; never the two violets #4a3a5e and #6e5a86. 1-pixel darkest outline (#0d0a10), 2-3 hard shading steps, dark night mood, same art style as the attached gourd monster.
 ```
 
-## ② 전체 시트 요청 공통 꼬리 (모든 시트 요청 끝에 붙어 있음)
+## ② 전체 시트 요청 공통 꼬리 — 아래 요청문 끝의 `[SHEET]` 자리에 이 문장을 붙여 넣어요
 
 ```
 [SHEET] ONE PNG laid out as a table: one row per action as listed, left half = facing south-west, right half = facing north-west (BACK 3/4 view, face hidden, looking up-left — never facing right). Solid #FF00FF background, the monster the SAME size in every cell, clear empty space between frames, no text inside cells, every art pixel a perfect 8x8 block, same colors as the design.
