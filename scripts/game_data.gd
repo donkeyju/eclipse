@@ -104,8 +104,11 @@ var mouse_aim := false
 
 
 func _ready() -> void:
-	font = load("res://fonts/Galmuri11.ttf")
-	small_font = load("res://fonts/Galmuri9.ttf")
+	# v0.11: 글꼴 = 삼국지3 글꼴 (고전 느낌). 이 글꼴에 없는 기호(—, → 등)는 갈무리로 대신 그림(예비 글꼴)
+	var classic: FontFile = load("res://fonts/Sam3KRFont.ttf")
+	classic.fallbacks = [load("res://fonts/Galmuri11.ttf")]
+	font = classic
+	small_font = load("res://fonts/Galmuri9.ttf")   # 아주 작은 글자(HUD 숫자 등)는 갈무리가 더 또렷해서 그대로
 	_setup_input()
 	load_save()
 
