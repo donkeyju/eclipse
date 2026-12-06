@@ -194,6 +194,16 @@ func _draw() -> void:
 			var fr: int = data.get("frame", 1)
 			var ox: float = data.get("ox", 0.0)
 			draw_texture_rect_region(tex, Rect2(-24 + ox, -44, 48, 48), Rect2(fr * 48, 0, 48, 48), Color(col, 0.45 * (1.0 - t)))
+		"mdeath":
+			# 몬스터가 쓰러지는 그림 (칸을 차례로 넘기고 마지막에 흐려짐)
+			var tr2 := COUNTER
+			if data.get("flip", false):
+				tr2 = tr2 * Transform2D(0, Vector2(-1, 1), 0, Vector2.ZERO)
+			draw_set_transform_matrix(tr2)
+			var dtex: Texture2D = data["tex"]
+			var n := int(dtex.get_width() / 48)
+			var fr2 := mini(int(t * n), n - 1)
+			draw_texture_rect_region(dtex, Rect2(-24, -44, 48, 48), Rect2(fr2 * 48, 0, 48, 48), Color(1, 1, 1, 1.0 - maxf(t - 0.7, 0.0) / 0.3))
 		"dust":
 			# 달리기 흙먼지: 발밑에서 작은 타원이 커지며 사라짐 (바닥에 그리므로 저절로 납작한 타원)
 			draw_circle(Vector2.ZERO, 1.5 + 3.5 * t, Color(col, 0.6 * (1.0 - t)))

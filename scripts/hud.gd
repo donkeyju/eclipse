@@ -85,8 +85,12 @@ func _on_draw() -> void:
 	for id in p.boons.keys():
 		var b: Dictionary = GameData.BOONS[id]
 		var col: Color = GameData.ELEMENTS[b["el"]]["color"]
-		c.draw_rect(Rect2(8, by - 7, 6, 6), col)
-		c.draw_string(GameData.small_font, Vector2(17, by), "%s Lv%d" % [b["name"], p.boons[id]], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col.lightened(0.2))
+		var bt := Icons.boon_tex(id)
+		if bt != null:
+			c.draw_texture_rect(bt, Rect2(5, by - 10, 12, 12), false)   # 축복 그림 작게
+		else:
+			c.draw_rect(Rect2(8, by - 7, 6, 6), col)
+		c.draw_string(GameData.small_font, Vector2(19, by), "%s Lv%d" % [b["name"], p.boons[id]], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col.lightened(0.2))
 		by += 11.0
 	if p.shield > 0:
 		c.draw_string(GameData.small_font, Vector2(8, by), "물 장막 %d" % p.shield, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("c8d8ff"))
@@ -160,6 +164,13 @@ func show_rewards(title: String, rewards: Array) -> void:
 		btn.custom_minimum_size = Vector2(152, 160)
 		btn.self_modulate = r["color"].lerp(Color.WHITE, 0.5)
 		btn.pressed.connect(main.choose_reward.bind(i))
+		# v0.10: 카드 위쪽에 아이콘 그림 (축복·궁극기·신·원소)
+		var icon := Control.new()
+		icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var has_icon: bool = r.get("type", "") in ["boon", "ult", "ult_up", "mago", "bless_hp", "bless_power", "life", "drop"] or (r.get("type", "") == "shop_item" and r["item"].get("type", "") == "boon")
+		icon.draw.connect(func(): Icons.draw_card_icon(icon, r, Vector2(76, 30)))
+		btn.add_child(icon)
 		var label := Label.new()
 		label.text = r["title"] + "\n\n" + r["desc"]
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -167,7 +178,7 @@ func show_rewards(title: String, rewards: Array) -> void:
 		label.set_anchors_preset(Control.PRESET_FULL_RECT)
 		label.offset_left = 6
 		label.offset_right = -6
-		label.offset_top = 8
+		label.offset_top = 56 if has_icon else 8
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_font_size_override("font_size", 12)
 		btn.add_child(label)
@@ -272,7 +283,7 @@ func hide_hub() -> void:
 func show_hub() -> void:
 	hub_panel.visible = false
 	npc_open = ""
-	village_hint.text = "시작 마을 · 박씨 %d · 신물 조각 %d · 영혼석 %d   —   사람들에게 말을 걸어 보세요. 북쪽 홍살문으로 들어가면 출발!" % [GameData.baksi, GameData.relic_shards, GameData.soul_gems]
+	village_hint.text = "시작 마을 · 박씨 %d · 신물 조각 %d · 영혼석 %d   —   사람들에게 말을 걸어 보세요. ㄷ자 길을 따라 끝의 홍살문으로 들어가면 출발!" % [GameData.baksi, GameData.relic_shards, GameData.soul_gems]
 	village_hint.visible = true
 	ver_button.visible = true
 

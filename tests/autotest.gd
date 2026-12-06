@@ -59,6 +59,18 @@ func _process(delta: float) -> void:
 				main.hud.close_npc()
 				npc_i += 1
 			return
+		# 마을 캡처 (VILLAGESHOT=1): 마을 여러 곳으로 옮겨 다니며 찍음
+		if OS.get_environment("VILLAGESHOT") == "1" and not hub_shot:
+			hub_shot = true
+			main.hud.close_npc()
+			for c in [Vector2i(17, 13), Vector2i(9, 12), Vector2i(3, 8), Vector2i(6, 7), Vector2i(10, 3), Vector2i(15, 2)]:
+				p.position = main.room_map.cell_center(c)
+				await get_tree().create_timer(0.8).timeout
+				await _shot("village_%d_%d" % [c.x, c.y])
+			get_tree().quit()
+			return
+		if OS.get_environment("VILLAGESHOT") == "1":
+			return
 		if t > 1.0 and not hub_shot:
 			hub_shot = true
 			_shot("village")

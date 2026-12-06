@@ -22,6 +22,33 @@ func setup(_main, _kind: String, pos: Vector2) -> void:
 	position = pos
 	seed_value = int(pos.x * 7 + pos.y * 13)
 	z_index = int(pos.x + pos.y)
+	if kind == "*":
+		z_index -= 30   # 풀·꽃은 바닥에 붙어 있어서 캐릭터 뒤에
+	set_process(kind == "x")   # 모닥불만 매 프레임 다시 그림 (불꽃 흔들림)
+
+
+func _process(_delta: float) -> void:
+	queue_redraw()
+
+
+# 모닥불: 장작더미 위에 흔들리는 불꽃 (36색 팔레트의 불 색)
+func _draw_campfire() -> void:
+	var wood: Texture2D = RoomMap.tex["prop8"]
+	draw_texture(wood, Vector2(-wood.get_width() / 2.0, 8 - wood.get_height()))
+	var t := Time.get_ticks_msec() / 1000.0 + seed_value
+	# 불꽃 혀 세 갈래 (바깥 붉은색 → 안쪽 노란색), 따로따로 흔들림
+	for k in 3:
+		var ox := (k - 1) * 4.0
+		var base_h: float = [9.0, 13.0, 8.0][k]
+		var hgt: float = base_h * (0.75 + 0.25 * sin(t * (8.0 + k * 1.3) + k * 2.1))
+		var sway := sin(t * 5.0 + k * 1.9) * 1.2
+		draw_colored_polygon(PackedVector2Array([Vector2(ox - 3, -3), Vector2(ox + 3, -3), Vector2(ox + sway, -3 - hgt)]), Color("b0402a"))
+		draw_colored_polygon(PackedVector2Array([Vector2(ox - 1.5, -3), Vector2(ox + 1.5, -3), Vector2(ox + sway * 0.6, -3 - hgt * 0.6)]), Color("f2c46a"))
+	# 튀는 불똥
+	for k in 2:
+		var ph := fmod(t * 0.9 + k * 0.5, 1.0)
+		draw_rect(Rect2(Vector2(sin(t * 3.0 + k * 4.0) * 5.0, -8.0 - ph * 18.0), Vector2(1, 1)), Color(1.0, 0.75, 0.4, 1.0 - ph))
+	draw_circle(Vector2(0, -6), 16.0, Color(1.0, 0.6, 0.3, 0.06))
 
 
 func _draw() -> void:
@@ -37,6 +64,15 @@ func _draw() -> void:
 		return
 	if kind == "M":
 		_draw_stall()
+		return
+	# v0.10 마을 소품
+	var extra := {"H": "house_calm", "P": "gourd_big", "g": "gourd", "*": variant}
+	if extra.has(kind):
+		var et: Texture2D = RoomMap.tex[extra[kind]]
+		draw_texture(et, Vector2(-et.get_width() / 2.0, 8 - et.get_height()))
+		return
+	if kind == "x":
+		_draw_campfire()
 		return
 	var t: Texture2D = RoomMap.tex["prop%d" % PROP[kind]]
 	# 그림 아래쪽 가운데가 칸의 가운데(발 닿는 곳)보다 살짝 아래에 오게

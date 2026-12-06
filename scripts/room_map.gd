@@ -12,6 +12,7 @@
 #   w  장작더미    s  짚더미         h  초가집
 #   p  항아리(깨면 엽전)             c  보물상자(3번 때리면 엽전 많이)
 #   G  게이트 자리 (방을 깨면 문이 생김)   S  주인공 시작 위치
+#   (v0.10 마을용) H  불 꺼진 초가집   x  모닥불   P  큰 박   g  박 덩굴   *  풀·꽃·덩굴 (지나갈 수 있음)
 # ---------------------------------------------------------------
 class_name RoomMap
 extends Node2D
@@ -113,17 +114,24 @@ const LAYOUTS := {
 	],
 	# v0.6 시작 마을 (프롤로그): 1~6 = 마을 사람 자리, G = 전투로 나가는 홍살문
 	"village": [
-		"#####G#######",
-		"#h....,....h.",
-		"#..1..,..2...",
-		"#.....,......",
-		"#.t...,...w..",
-		"#,,,,,,,,,,,,",
-		"#..3..,..4...",
-		"#.....,......",
-		"#.....,...5..",
-		"#..6..,......",
-		"#.....S......",
+		# v0.10: ㄷ자 마을길 (위 길 → 왼쪽 길 → 아래 길). S 집 앞에서 출발해 아래 길 → 왼쪽 → 위 길 끝 홍살문(G)
+		# 곁길 끝마다 마을 사람 한 명씩: 1 삼승할망(제단) 2 무쇠 장인(대장간) 3 촌장 4 도깨비 상인(박 덩굴) 5 바람 아이(짚더미) 6 하르방
+		"#################G##",
+		"#.,,,,,,,,,,,,,,,,.w",
+		"#H,,,,,,,,,,,,,,,,..",
+		"#.,,..*H.,....,....*",
+		"#.,,.....5..*.4.....",
+		"#.,,....s.s..g.g..H.",
+		"#.,,,,2x...g....*...",
+		"#d,,.w........*.....",
+		"#.,,.*...*..g..P.*..",
+		"#6,,...*t1t..*....H.",
+		"#.,,..g..,.*....g...",
+		"#d,,.....,..........",
+		"#.,,,,,,,,,,,,,,,,,s",
+		"#.,,,,,,,,,,,,,,,S,.",
+		"#H......*....,.*....",
+		"#...*H....*H.3.w....",
 	],
 	"market": [
 		"#####G###G###",
@@ -181,6 +189,11 @@ static func load_textures() -> void:
 	for i in 6:
 		tex["wall%d" % i] = load(base + "walls/%02d.png" % i)
 		tex["fire%d" % i] = load(base + "hazard/%02d.png" % i)
+	tex["house_calm"] = load("res://art/maps/village/house_calm.png")   # 불 꺼진 초가집 (불타는 집 그림에서 불만 지움)
+	tex["gourd_big"] = load("res://art/maps/ch1/props/09.png")
+	tex["gourd"] = load("res://art/maps/ch1/props/11.png")
+	for i in 5:
+		tex["deco%d" % i] = load("res://art/maps/ch1/props/%02d.png" % [6, 7, 8, 13, 12][i])
 	tex["old_rubble0"] = load(base + "v1/walls/03.png")
 	tex["old_rubble1"] = load(base + "v1/walls/07.png")
 
@@ -229,7 +242,13 @@ func build(_main, layout_name: String, seed_value: int) -> void:
 					var stall := Obstacle.new()
 					stall.setup(main, "M", center)
 					main.add_entity(stall)
-				"#", "t", "T", "d", "f", "w", "s", "h":
+				"*":
+					var deco := Obstacle.new()   # 지나갈 수 있는 풀·꽃 장식
+					deco.setup(main, "*", center)
+					deco.variant = "deco%d" % rng.randi_range(0, 4)
+					main.add_entity(deco)
+					grid[y][x] = "."
+				"#", "t", "T", "d", "f", "w", "s", "h", "H", "x", "P", "g":
 					var o := Obstacle.new()
 					o.setup(main, ch, center)
 					if ch == "#":
@@ -283,7 +302,7 @@ func blocked_cell(c: Vector2i, fly := false) -> bool:
 		return false
 	if ch == "G":
 		return not gates_open   # 문이 열리면 지나갈 수 있음
-	return ch in ["#", " ", "t", "T", "d", "f", "w", "s", "h", "M", "m", "1", "2", "3", "4", "5", "6"]
+	return ch in ["#", " ", "t", "T", "d", "f", "w", "s", "h", "H", "x", "P", "g", "M", "m", "1", "2", "3", "4", "5", "6"]
 
 
 # 원(위치 + 반지름)이 막힌 칸에 걸리나?
@@ -400,6 +419,9 @@ func _draw() -> void:
 				continue
 			var t: Texture2D = tex["floor%d" % floor_pick.get(Vector2i(x, y), 0)]
 			draw_texture(t, top + Vector2(-24, 0))
+			# v0.10: 돌길(,)은 살짝 밝게 덧칠 → 길이 한눈에 보이게
+			if ch == ",":
+				draw_colored_polygon(PackedVector2Array([top, top + Vector2(24, 12), top + Vector2(0, 24), top + Vector2(-24, 12)]), Color(0.86, 0.76, 0.6, 0.13))
 	# 낭떠러지 쪽 앞 가장자리에 어두운 턱 (바닥이 떠 있는 느낌)
 	for y in h:
 		for x in w:

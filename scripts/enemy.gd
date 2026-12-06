@@ -48,6 +48,27 @@ var burn_tick := 0.0
 var stagger := 0.0    # 맞으면 잠깐 경직 (행동 멈춤)
 var squash := 0.0     # 맞으면 납작해졌다 돌아오는 연출
 
+# v0.10: 1스테이지 몬스터 그림 (48x48 칸 가로 한 줄, 발 줄 44, SW = 왼쪽 아래를 봄 / NW = 왼쪽 위)
+const SPRITE_SET := {"slime": "s1_bakbeolle", "archer": "s1_seed_spitter", "brute": "s1_gulleobak"}
+const ACTIONS := ["idle", "walk", "windup", "attack", "roll", "hit", "death"]
+static var msheets := {}       # "slime/SW/walk" -> 그림
+var anim_t := 0.0              # 동작 그림 넘기기용 시간
+var attack_t := 0.0            # 공격 그림을 보여 줄 남은 시간 (쏘기·박치기 직후)
+var moved := false             # 이번 프레임에 움직였는지 (걷기/서 있기 고르기)
+var face_back := false         # 화면 위쪽을 보는 중이면 NW 그림
+var face_flip := false         # 오른쪽을 보면 좌우 반전
+
+
+static func _load_msheets() -> void:
+	if not msheets.is_empty():
+		return
+	for kind in SPRITE_SET.keys():
+		for dir in ["SW", "NW"]:
+			for act in ACTIONS:
+				var path := "res://art/sprites/monsters/%s/%s_%s.png" % [SPRITE_SET[kind], dir, act]
+				if ResourceLoader.exists(path):
+					msheets["%s/%s/%s" % [kind, dir, act]] = load(path)
+
 
 func setup(_main, _kind: String, room: int) -> void:
 	main = _main
@@ -61,6 +82,7 @@ func setup(_main, _kind: String, room: int) -> void:
 	contact_dmg = s["dmg"]
 	ai_timer = randf_range(0.5, 1.5)
 	add_to_group("enemies")
+	_load_msheets()
 
 
 func _process(delta: float) -> void:
@@ -74,6 +96,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	flash = max(flash - delta, 0.0)
+	anim_t += delta
+	attack_t = max(attack_t - delta, 0.0)
 	ai_timer -= delta
 	wet = max(wet - delta, 0.0)
 	charged = max(charged - delta, 0.0)
@@ -142,11 +166,18 @@ func _process(delta: float) -> void:
 			return
 	wall_slam_cd = max(wall_slam_cd - delta, 0.0)
 	z_index = int(position.x + position.y)
+	moved = position.distance_to(prev_pos) > 0.05
+	# 바라보는 방향: 돌진 중이면 돌진 방향, 아니면 주인공 쪽
+	var look: Vector2 = charge_dir if ai_state in ["windup", "charge"] and charge_dir != Vector2.ZERO else player.position - position
+	var sc: Vector2 = main.floor_dir_to_screen(look)
+	face_flip = sc.x > 0
+	face_back = sc.y < -0.15
 
 	# 몸통 박치기 피해 (대시 중인 주인공은 몸을 통과 → 안 맞음)
 	var to_me: Vector2 = position - player.position
 	if to_me.length() < radius + Player.RADIUS and player.dash_time <= 0.0:
 		player.take_damage(contact_dmg)
+		attack_t = 0.3   # 박치기 그림
 		# v0.9: 몸이 겹치지 않을 만큼만 자리를 옮김 (예전엔 매 프레임 밀어서 적이 칼 닿는 거리 밖으로 날아갔음)
 		var away := to_me.normalized() if to_me.length() > 0.1 else Vector2.RIGHT.rotated(randf() * TAU)
 		var want_pos: Vector2 = player.position + away * (radius + Player.RADIUS + 0.5)
@@ -235,6 +266,7 @@ func _boss_ai(player, slow: float, delta: float) -> void:
 
 func _shoot(dir: Vector2, spd: float) -> void:
 	Sfx.play("shoot")
+	attack_t = 0.3   # 쏘는 그림
 	var p := Projectile.new()
 	p.setup(main, position + dir * (radius + 2), dir * spd, 8.0 if kind != "boss" else 12.0, "enemy", "")
 	main.add_entity(p)
@@ -325,8 +357,43 @@ func die() -> void:
 		for e in get_tree().get_nodes_in_group("enemies"):
 			if e != self and e.position.distance_to(position) < 26.0 + e.radius:
 				e.call_deferred("take_hit", 10.0 * hk * main.player.power, "", (e.position - position).normalized() * 140.0)
+	# 쓰러지는 그림을 효과로 남김 (그림이 있는 몬스터만)
+	var dt = msheets.get("%s/%s/death" % [kind, "NW" if face_back else "SW"])
+	if dt != null:
+		main.spawn_effect("mdeath", position, {"tex": dt, "flip": face_flip, "life": 0.45})
 	main.on_enemy_killed(self)
 	queue_free()
+
+
+# 지금 상태에 맞는 동작 이름
+func _action() -> String:
+	if flash > 0.0 or stagger > 0.0:
+		return "hit"
+	if kind == "brute" and ai_state == "charge":
+		return "roll"
+	if ai_state == "windup" or ai_state == "aim":
+		return "windup"
+	if attack_t > 0.0:
+		return "attack"
+	return "walk" if moved else "idle"
+
+
+# 새 그림으로 몬스터 그리기 (발 = 칸 안의 (24, 44))
+func _draw_sheet(shake: Vector2, f: float, tint: Color) -> void:
+	var dir := "NW" if face_back else "SW"
+	var act := _action()
+	var tex = msheets.get("%s/%s/%s" % [kind, dir, act])
+	if tex == null:
+		tex = msheets.get("%s/%s/idle" % [kind, dir])
+	var frames := int(tex.get_width() / 48)
+	var fps := 12.0 if act == "roll" else (6.0 if act == "windup" else 8.0)
+	var fr := int(anim_t * fps) % frames
+	if act == "attack":
+		fr = mini(int((0.3 - attack_t) / 0.1), frames - 1)
+	if face_flip:
+		draw_set_transform_matrix(main.counter * Transform2D(0.0, Vector2(1.0 + squash * 0.3, 1.0 - squash * 0.3), 0.0, Vector2(0, radius * 0.9 * squash * 0.3)) * Transform2D(0, Vector2(-1, 1), 0, Vector2.ZERO))
+	var c := Color(tint.r * (1.0 + f), tint.g * (1.0 + f), tint.b * (1.0 + f))
+	draw_texture_rect_region(tex, Rect2(Vector2(-24, -44 - drop_h) + shake, Vector2(48, 48)), Rect2(fr * 48, 0, 48, 48), c)
 
 
 func _draw() -> void:
@@ -355,15 +422,11 @@ func _draw() -> void:
 	var f := flash * 8.0
 	if (ai_state == "windup" or ai_state == "aim") and int(ai_timer * 15) % 2 == 0:
 		f = 0.6
-	match kind:
-		"slime":
-			PixelArt.draw_sprite(self, PixelArt.SLIME, PixelArt.SLIME_PAL, base + shake, px, flip, f, tint)
-		"archer":
-			PixelArt.draw_sprite(self, PixelArt.ARCHER, PixelArt.ARCHER_PAL, base + shake, px, flip, f, tint)
-		"brute":
-			PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BRUTE_PAL, base + shake, px, flip, f, tint)
-		"boss":
-			PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BOSS_PAL, base * 1.6 + shake, px * 2.0, flip, f, tint)
+	if SPRITE_SET.has(kind):
+		_draw_sheet(shake, f, tint)
+	else:
+		# 보스는 아직 새 그림이 없어서 예전 임시 그림
+		PixelArt.draw_sprite(self, PixelArt.BRUTE, PixelArt.BOSS_PAL, base * 1.6 + shake, px * 2.0, flip, f, tint)
 	draw_set_transform_matrix(up)
 	var top := -radius * (4.0 if kind == "boss" else 2.4) - 4.0   # 머리 위 높이
 	# 원소 상태 아이콘 (머리 위 작은 점)

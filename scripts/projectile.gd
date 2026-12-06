@@ -32,7 +32,7 @@ func _process(delta: float) -> void:
 	position += vel * delta
 	life -= delta
 	# 방 밖, 또는 벽·소품(엄폐물)에 닿으면 멈춤. 낭떠러지 위는 날아서 지나감
-	if life <= 0.0 or not main.ARENA.grow(-2).has_point(position) or main.room_map.char_at(main.room_map.cell_of(position)) in ["#", "t", "T", "d", "h", "f", "w", "s", "G", "M"]:
+	if life <= 0.0 or not main.ARENA.grow(-2).has_point(position) or main.room_map.char_at(main.room_map.cell_of(position)) in ["#", "t", "T", "d", "h", "f", "w", "s", "G", "M", "H", "x", "P", "g"]:
 		_hit()
 		return
 	if team == "player":
