@@ -67,6 +67,10 @@ var ult := ""                 # 고른 궁극기 키 예: "fire+lightning" ("" =
 var ult_level := 0
 var q_cd := 0.0
 var e_cd := 0.0
+# v0.16 E = 쏘고 주워 오기: 들고 있는 달 조각 수 (0 이면 주워야 다시 쏨)
+const E_MAX := 2
+var e_ammo := 2
+var no_ammo_msg := 0.0
 var ult_cd := 0.0
 var lives := 0                # 남은 목숨 (보스를 깨고 고르는 보상에서만 얻음)
 var shield := 0               # 물 장막 남은 횟수 (방마다 다시 채움)
@@ -223,6 +227,7 @@ func reset_stats() -> void:
 	ult_level = 0
 	q_cd = 0.0
 	e_cd = 0.0
+	e_ammo = E_MAX
 	ult_cd = 0.0
 	shield = 0
 	invuln = 0.0
@@ -329,6 +334,7 @@ func _process(delta: float) -> void:
 	dash_attack_window = max(dash_attack_window - delta, 0.0)
 	q_cd = max(q_cd - delta, 0.0)
 	e_cd = max(e_cd - delta, 0.0)
+	no_ammo_msg = max(no_ammo_msg - delta, 0.0)
 	ult_cd = max(ult_cd - delta, 0.0)
 	recent_dash = max(recent_dash - delta, 0.0)
 	unseen = max(unseen - delta, 0.0)
@@ -949,78 +955,116 @@ func _beam(dir: Vector2, length: float, dmg: float) -> void:
 
 
 # ===== E: 발사 스킬 =====
+# 달 조각 자동 복귀 시간: 보조 능력치 합이 1이면 10초, 1마다 1초씩 빨라짐, 가장 빨라도 3초 (0 = 없음)
+static func return_time(sum: float) -> float:
+	if sum <= 0.0:
+		return 0.0
+	return maxf(11.0 - sum, 3.0)
+
+
+static func return_text(sum: float) -> String:
+	return "없음" if sum <= 0.0 else "%d초" % roundi(return_time(sum))
+
+
+# 쏜 E 가 멈춘 자리에 달 조각을 떨어뜨림
+func drop_shard(pos: Vector2) -> void:
+	var s := MoonShard.new()
+	s.setup(main, pos, return_time(bonus("e_return")))
+	main.add_entity(s)
+
+
+# 방을 깨면 남은 조각이 모두 돌아옴
+func recall_shards() -> void:
+	for s in get_tree().get_nodes_in_group("moon_shards"):
+		s.flying = true
+
+
 func cast_e() -> void:
 	if e_cd > 0.0:
 		return
+	if e_ammo <= 0:
+		if no_ammo_msg <= 0.0:
+			main.hud.show_message("달 조각을 주워야 E를 다시 쏠 수 있어요", Color("e8e4c0"), 1.2)
+			no_ammo_msg = 1.5
+		return
+	e_ammo -= 1
 	var kind := e_kind()
 	match kind:
 		"fire_ball":
-			e_cd = 1.3
+			e_cd = 0.3
 			var p := Projectile.new()
 			p.setup(main, position + aim * 8.0, aim * 220.0, 14.0 * power * (1.0 + 0.3 * (lv("fire_ball") - 1)), "player", "fire")
 			p.explode_radius = 24.0 + 3.0 * lv("fire_ball")
+			p.shard = true
 			main.add_entity(p)
 			Sfx.play("fire")
 		"bolt_spear":
-			e_cd = 1.8
-			_chain_lightning(12.0 * power, 2 + lv("bolt_spear"))
+			e_cd = 0.3
+			drop_shard(_chain_lightning(12.0 * power, 2 + lv("bolt_spear")))
 			Sfx.play("zap")
 		"water_arrow":
-			e_cd = 1.4
+			e_cd = 0.3
 			var p := Projectile.new()
 			p.setup(main, position + aim * 8.0, aim * 260.0, 12.0 * power * (1.0 + 0.25 * (lv("water_arrow") - 1)), "player", "water")
 			p.pierce = 3
+			p.shard = true
 			main.add_entity(p)
 			Sfx.play("water")
 		"wind_blade":   # 바람 칼날: 갔다가 되돌아옴, 모두 꿰뚫음
-			e_cd = 1.2
+			e_cd = 0.3
 			var p := Projectile.new()
 			p.setup(main, position + aim * 8.0, aim * 230.0, 11.0 * power * (1.0 + 0.25 * (lv("wind_blade") - 1)), "player", "wind")
 			p.boomerang = true
 			p.pierce = 99
 			p.life = 1.1
+			p.shard = true
 			main.add_entity(p)
 			Sfx.play("swing", 0.0)
 		"frost_spear":   # 서리 창: 꽂힌 자리에 얼음 장판
-			e_cd = 1.4
+			e_cd = 0.3
 			var p := Projectile.new()
 			p.setup(main, position + aim * 8.0, aim * 250.0, 14.0 * power * (1.0 + 0.25 * (lv("frost_spear") - 1)), "player", "ice")
 			p.patch = "ice"
+			p.shard = true
 			main.add_entity(p)
 			Sfx.play("water")
 		"soul_chain":   # 저승 사슬: 맞은 적을 끌어옴
-			e_cd = 1.3
+			e_cd = 0.3
 			var p := Projectile.new()
 			p.setup(main, position + aim * 8.0, aim * 260.0, 12.0 * power * (1.0 + 0.25 * (lv("soul_chain") - 1)), "player", "dark")
 			p.pull = true
+			p.shard = true
 			main.add_entity(p)
 			Sfx.play("swing", 0.0)
 		"thorn_vine":   # 가시 덩굴: 땅을 따라 뻗으며 묶음
-			e_cd = 1.5
+			e_cd = 0.3
 			var dmg := 10.0 * power * (1.0 + 0.25 * (lv("thorn_vine") - 1))
 			for i in 7:
 				var a := SkillArea.new()
 				a.setup_u(main, main.clamp_to_arena(position + aim * (16.0 + i * 16.0), 4), {"r": 12.0, "delay": 0.05 + i * 0.05, "dmg": dmg, "els": ["earth"], "color": GameData.ELEMENTS["earth"]["color"], "quiet": true})
 				main.add_effect_node(a)
+			drop_shard(main.clamp_to_arena(position + aim * 112.0, 4))
 			Sfx.play("heavy", 0.0)
 		"seed_shot":   # 꽃씨 탄: 맞은 적 약화 + 개화
-			e_cd = 1.1
+			e_cd = 0.3
 			var p := Projectile.new()
 			p.setup(main, position + aim * 8.0, aim * 240.0, 10.0 * power * (1.0 + 0.25 * (lv("seed_shot") - 1)), "player", "flower")
 			p.weaken = true
+			p.shard = true
 			main.add_entity(p)
 			Sfx.play("shoot", 0.0)
 		_:
 			# 월광 표창 (원소 없음): 빠르게 날아가 적 하나를 꿰뚫음
-			e_cd = 1.0
+			e_cd = 0.3
 			var p := Projectile.new()
 			p.setup(main, position + aim * 8.0, aim * 280.0, 10.0 * power, "player", "")
 			p.pierce = 1
+			p.shard = true
 			main.add_entity(p)
 			Sfx.play("swing", 0.0)
 
 
-func _chain_lightning(dmg: float, jumps: int) -> void:
+func _chain_lightning(dmg: float, jumps: int) -> Vector2:
 	var points := [position]
 	var hit := []
 	var from := position
@@ -1046,6 +1090,7 @@ func _chain_lightning(dmg: float, jumps: int) -> void:
 	for e in hit:
 		strike(e, dmg, "lightning", Vector2.ZERO)
 	main.spawn_effect("bolt", Vector2.ZERO, {"points": points, "color": GameData.ELEMENTS["lightning"]["color"]})
+	return points[points.size() - 1]   # 번개가 마지막으로 닿은 자리 (달 조각이 떨어질 곳)
 
 
 # ===== R: 궁극기 =====
@@ -1132,7 +1177,7 @@ func cast_ult() -> void:
 			_ult_zone(front, {"r": 60.0, "dur": 5.0, "tick": 0.5, "tdmg": 9.0 * m, "els": ["earth", "lightning"], "pull": 70.0, "color": info["color"], "totem": true})
 		"flower+lightning":   # 번개꽃: 적마다 꽃이 피고 옆으로 번개
 			_ult_strikes(8, 22.0, 18.0 * m, ["flower", "lightning"], info["color"], 0.2)
-			_chain_lightning(16.0 * m, 8)
+			var _end := _chain_lightning(16.0 * m, 8)
 		"water+wind":   # 용오름: 물기둥이 띄웠다 떨어뜨림
 			_ult_zone(front, {"r": 50.0, "dur": 3.0, "tick": 0.6, "tdmg": 10.0 * m, "els": ["water", "wind"], "pull": 120.0, "color": info["color"], "swirl": true})
 		"ice+water":   # 얼음 바다: 적시고 바로 얼림

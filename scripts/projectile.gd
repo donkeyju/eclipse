@@ -27,7 +27,8 @@ var start_life := 0.0
 var from_basic := false     # v0.14 활 평타 화살: 맞으면 평타 축복을 그대로 붙임 (player._on_basic_hit)
 var arrow := false          # 화살 모양으로 그림
 var knock_power := 80.0
-var q_hit := false          # 활 Q 부채살: 맞은 적에 Q 강화 축복
+var q_hit := false
+var shard := false          # v0.16 주인공 E 탄: 멈춘 자리에 달 조각을 남김 (부메랑은 돌아오면 바로 회수)          # 활 Q 부채살: 맞은 적에 Q 강화 축복
 # v0.12 2장 적 탄
 var tex: Texture2D = null   # 달문장 얼음 창처럼 그림이 있는 탄
 var land_zone := ""         # 멈춘 자리에 남길 적 장판 ("ice")
@@ -56,6 +57,8 @@ func _process(delta: float) -> void:
 			vel = to_p.normalized() * vel.length()
 			life = maxf(life, 0.1)
 			if to_p.length() < 8.0:
+				if shard:
+					main.player.e_ammo = mini(main.player.e_ammo + 1, main.player.E_MAX)
 				queue_free()
 				return
 	position += vel * delta
@@ -135,6 +138,9 @@ func _process(delta: float) -> void:
 
 
 func _hit() -> void:
+	if shard:
+		shard = false
+		main.player.drop_shard(position)
 	if land_zone != "":
 		var z := EnemyZone.new()
 		z.setup(main, land_zone, position, {"r": 24.0, "life": 4.0})

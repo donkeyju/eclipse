@@ -53,6 +53,87 @@ func _ready() -> void:
 # (아이폰 사파리는 브라우저가 전체화면을 막아서 안 됨 → 홈 화면에 추가해서 열기)
 var fs_button: Button
 
+# ===== v0.16 스킬 칸 틀 =====
+const SLOT_ORDER := ["attack", "q", "e", "dash", "passive"]
+const SLOT_NAMES := {"attack": "평타", "q": "Q 평타 스킬", "e": "E 발사 스킬", "dash": "대시", "passive": "항상"}
+var slot_hold := ""          # 지금 누르고 있는 칸 ("" = 안 누름)
+
+
+func slot_center(i: int) -> Vector2:
+	return Vector2(22 + i * 32, 56)
+
+
+# 이 칸의 스킬들. 칸 원소를 정하는 핵심 스킬이 맨 앞, 그다음은 레벨 높은 순
+func slot_ids(slot: String) -> Array:
+	var p = main.player
+	var ids := []
+	for id in p.boons.keys():
+		if GameData.BOONS[id]["slot"] == slot:
+			ids.append(id)
+	ids.sort_custom(func(a, b):
+		var ca: bool = main.is_core_boon(a)
+		var cb: bool = main.is_core_boon(b)
+		if ca != cb:
+			return ca
+		return p.boons[a] > p.boons[b])
+	return ids
+
+
+# 틀 위를 누르고 있는 동안 설명 (마우스·터치 모두)
+func _input(event: InputEvent) -> void:
+	if main == null or main.player == null or main.state == "hub":
+		return
+	var pressed := false
+	var released := false
+	var pos := Vector2.ZERO
+	if event is InputEventScreenTouch:
+		pressed = event.pressed
+		released = not event.pressed
+		pos = event.position
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		pressed = event.pressed
+		released = not event.pressed
+		pos = event.position
+	else:
+		return
+	pos = draw_layer.get_global_transform_with_canvas().affine_inverse() * pos
+	if pressed:
+		for i in SLOT_ORDER.size():
+			if pos.distance_to(slot_center(i)) < 15.0:
+				slot_hold = SLOT_ORDER[i]
+				get_viewport().set_input_as_handled()   # 틀을 누른 건 공격으로 치지 않음
+				return
+	elif released and slot_hold != "":
+		slot_hold = ""
+
+
+func _draw_slot_tip(c: Control, slot: String) -> void:
+	var sf: Font = GameData.small_font
+	var p = main.player
+	var ids := slot_ids(slot)
+	var lines := []
+	if ids.is_empty():
+		lines.append(["%s 칸: 아직 비어 있어요" % SLOT_NAMES[slot], Color("c0b8c8")])
+	else:
+		lines.append(["%s 칸" % SLOT_NAMES[slot], Color("f0e0c0")])
+		for id in ids:
+			var b: Dictionary = GameData.BOONS[id]
+			var col: Color = GameData.ELEMENTS[b["el"]]["color"]
+			var lvl: int = p.boons[id]
+			var desc: String = b["desc"]
+			if "%d" in desc:
+				desc = desc % (b["per"] * lvl)
+			lines.append(["%s Lv%d (%s)" % [GameData.weapon_words(b["name"]), lvl, GameData.ELEMENTS[b["el"]]["name"]], col.lightened(0.2)])
+			for dl in GameData.weapon_words(desc).split("\n"):
+				lines.append(["  " + dl, Color("d8d0e0")])
+	var w := 10.0
+	for l in lines:
+		w = maxf(w, sf.get_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x)
+	var rect := Rect2(4, 80, w + 12, lines.size() * 11 + 8)
+	_panel(c, rect, 0.92)
+	for i in lines.size():
+		c.draw_string(sf, Vector2(10, 92 + i * 11), lines[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, lines[i][1])
+
 func _build_fullscreen_button() -> void:
 	fs_button = Button.new()
 	fs_button.add_theme_font_size_override("font_size", 9)
@@ -137,23 +218,35 @@ func _on_draw() -> void:
 	c.draw_string(GameData.font, Vector2(390 - pw / 2, 17), plaque, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("f0e0c0"))
 	# --- 오른쪽 위: 엽전 · 영혼석 ---
 	_currency_chips(c, [["coin", main.coins], ["gem", GameData.soul_gems]])
-	# --- 왼쪽: 가진 축복 목록 (반투명 판 위) ---
-	var rows: int = p.boons.size() + main.curses.size()
-	if rows > 0:
-		_panel(c, Rect2(4, 39, 150, rows * 11 + 5), 0.45)
-	var by := 49.0
-	for id in p.boons.keys():
-		var b: Dictionary = GameData.BOONS[id]
-		var col: Color = GameData.ELEMENTS[b["el"]]["color"]
-		var bt := Icons.boon_tex(id)
-		if bt != null:
-			c.draw_texture_rect(bt, Rect2(7, by - 10, 12, 12), false)   # 축복 그림 작게
+	# --- 왼쪽: v0.16 스킬 칸 틀 5개 (체력바 밑) ---
+	#   평타 동그라미 · Q 마름모 · E 오각형 · 대시 방패 · 항상 네모
+	#   가진 스킬이 있으면 아이콘 + 레벨 점, 없으면 빈 틀 → 아직 못 채운 칸이 한눈에 보임
+	#   한 칸에 여러 개면 가장 중요한 것(칸 원소를 정하는 스킬, 없으면 레벨 높은 것)을 크게 + "+N"
+	#   틀을 누르고 있는 동안 그 칸 스킬들의 설명이 뜸 (slot_hold)
+	_panel(c, Rect2(4, 39, SLOT_ORDER.size() * 32 + 6, 38), 0.45)
+	for si in SLOT_ORDER.size():
+		var slot: String = SLOT_ORDER[si]
+		var sc := slot_center(si)
+		var ids := slot_ids(slot)
+		if ids.is_empty():
+			var pts := Icons._frame_points(slot, sc, 11.0)
+			pts.append(pts[0])
+			c.draw_polyline(pts, Color(1, 1, 1, 0.25), 1.0)
+			var lab: String = {"attack": "평", "q": "Q", "e": "E", "dash": "대", "passive": "항"}[slot]
+			c.draw_string(sf, sc + Vector2(-4, 4), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1, 1, 1, 0.3))
 		else:
-			c.draw_rect(Rect2(9, by - 7, 6, 6), col)
-		c.draw_string(sf, Vector2(21, by), GameData.weapon_words(b["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col.lightened(0.25))
-		for k in 5:   # 레벨 = 점 5개
-			c.draw_rect(Rect2(122 + k * 6, by - 5, 4, 3), col if k < p.boons[id] else Color(1, 1, 1, 0.12))
-		by += 11.0
+			var main_id: String = ids[0]
+			Icons.draw_boon(c, main_id, sc, 22.0)
+			var col0: Color = GameData.ELEMENTS[GameData.BOONS[main_id]["el"]]["color"]
+			for k in 5:   # 레벨 점
+				c.draw_rect(Rect2(sc.x - 12 + k * 5, sc.y + 15, 3, 2), col0 if k < p.boons[main_id] else Color(1, 1, 1, 0.12))
+			if ids.size() > 1:
+				c.draw_string(sf, sc + Vector2(7, -6), "+%d" % (ids.size() - 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("f0e0c0"))
+		if slot_hold == slot:
+			var hp2 := Icons._frame_points(slot, sc, 13.5)
+			hp2.append(hp2[0])
+			c.draw_polyline(hp2, Color("ffe14d"), 1.0)
+	var by := 88.0
 	# 마고할미 저주 (보라색)
 	for cid in main.curses.keys():
 		var left: int = main.curses[cid]
@@ -161,6 +254,8 @@ func _on_draw() -> void:
 		c.draw_string(sf, Vector2(9, by), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("c0a0e0"))
 		by += 11.0
 
+	if slot_hold != "":
+		_draw_slot_tip(c, slot_hold)
 	# 스킬 칸 (화면 아래 왼쪽): Q 평타 스킬 / E 발사 스킬 / R 궁극기
 	var e_names := {"moon_blade": "월광 표창"}
 	var e_cols := {"moon_blade": Color("bfc8ff")}
@@ -171,7 +266,7 @@ func _on_draw() -> void:
 	var q_col: Color = Color("dfe8ff") if ael == "" else GameData.ELEMENTS[ael]["color"]
 	var slots_info := [
 		["Q", GameData.WEAPONS[GameData.weapon]["q_name"], q_col, p.q_cd / p.Q_COOLDOWN],
-		["E", e_names[p.e_kind()], e_cols[p.e_kind()], p.e_cd / 1.8],
+		["E", e_names[p.e_kind()], e_cols[p.e_kind()], 1.0 if p.e_ammo <= 0 else 0.0],
 	]
 	if p.ult != "":
 		var u: Dictionary = GameData.ULTIMATES[p.ult]
@@ -189,6 +284,11 @@ func _on_draw() -> void:
 			c.draw_rect(Rect2(pos + Vector2(3, 3), Vector2(16, 16 * ratio)), Color(0, 0, 0, 0.65))
 		c.draw_string(GameData.small_font, pos + Vector2(8, 16), info[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.BLACK)
 		c.draw_string(GameData.small_font, pos + Vector2(26, 15), info[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, info[2].lightened(0.2))
+		if info[0] == "E":   # v0.16 달 조각: 상자 위에 작은 초승달 칸 (들고 있으면 밝게)
+			for k in p.E_MAX:
+				var mc := pos + Vector2(5 + k * 12, -5)
+				c.draw_circle(mc, 3.5, Color("e8e4c0") if k < p.e_ammo else Color(1, 1, 1, 0.15))
+				c.draw_circle(mc + Vector2(1.6, -0.9), 3.0, Color("1a1020"))
 
 	# 보스 체력바
 	# v0.11: 대박 괴물. 쪼개진 뒤에는 반쪽 둘의 체력을 따로 보여 줌
@@ -331,7 +431,8 @@ func show_rewards(title: String, rewards: Array) -> void:
 	for i in rewards.size():
 		var r: Dictionary = rewards[i]
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(152, 160)
+		# 카드가 많으면 (원소 버리기 목록 등) 폭을 줄여 화면에 다 들어가게
+		btn.custom_minimum_size = Vector2(minf(152.0, 720.0 / rewards.size() - 6.0), 172)
 		btn.self_modulate = r["color"].lerp(Color.WHITE, 0.5)
 		btn.pressed.connect(main.choose_reward.bind(i))
 		# v0.10: 카드 위쪽에 아이콘 그림 (축복·궁극기·신·원소)

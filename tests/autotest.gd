@@ -103,6 +103,8 @@ func _process(delta: float) -> void:
 	if main.hud.reward_panel.visible and t - last_shot > 0.3:
 		var idx: int = mini(picks[pick_i % picks.size()], main.current_rewards.size() - 1)
 		pick_i += 1
+		if main.current_rewards[idx]["type"] in ["drop_menu", "drop", "drop_cancel"]:
+			idx = 0   # 원소 버리기는 봇이 고르지 않음 (DROPTEST 에서 따로 시험)
 		# 궁극기 카드가 있으면 그걸 고름 (테스트용)
 		for i in main.current_rewards.size():
 			if main.current_rewards[i]["type"] == "ult":
@@ -344,6 +346,20 @@ func _process(delta: float) -> void:
 			main.player.ult_cd = 0.0
 		dev._refresh()
 		print("dev ult pick ", cast_n, "/", GameData.ULTIMATES.size(), " lv=", main.player.ult_level)
+		# v0.16 같은 칸 겹침: 불 평타(불타는 베기)를 가지면 물 평타 원소 스킬(파도 베기)은 안 나와야 함
+		var saved: Dictionary = main.player.boons.duplicate()
+		main.player.boons = {"fire_slash": 1, "fire_ball": 1}
+		var wave_seen := 0
+		var arrow_seen := 0
+		var spring_seen := 0
+		for k in 300:
+			for cd in main._boon_cards("water"):
+				if cd.get("id", "") == "wave_slash": wave_seen += 1
+				if cd.get("id", "") == "water_arrow": arrow_seen += 1
+				if cd.get("id", "") == "spring_slash": spring_seen += 1
+		print("SLOTTEST wave_slash=", wave_seen, " water_arrow=", arrow_seen, " spring_slash(30%)=", spring_seen)
+		print("SLOTTEST drop menu cards=", main._with_drop_menu([]).size(), " preview=", main._stat_preview("sun_crit", 1))
+		main.player.boons = saved
 		print("dev ult=", main.player.ult, " coins=", main.coins, " weapons=", GameData.unlocked_weapons)
 		await get_tree().create_timer(0.5, true, false, true).timeout
 		_shot("devpanel")

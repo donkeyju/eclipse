@@ -93,7 +93,7 @@ const BOONS := {
 	"wave_slash":   {"el": "water", "branch": "물결", "slot": "attack", "max": 5, "per": 40,
 		"name": "파도 베기", "desc": "평타가 물 속성 (젖음)\n넉백 +%d%%", "bonus": {"range": 8}},
 	"water_arrow":  {"el": "water", "branch": "물결", "slot": "e", "max": 5, "per": 25,
-		"name": "물살 화살", "desc": "E가 꿰뚫는 물살로 바뀜\n피해 +%d%%"},
+		"name": "물살 화살", "desc": "E가 꿰뚫는 물살로 바뀜\n피해 +%d%%", "bonus": {"e_return": 1}},
 	"mist_step":    {"el": "water", "branch": "안개", "slot": "dash", "max": 5, "per": 7,
 		"name": "물안개 걸음", "desc": "대시 끝에 물결\n(물 피해 %d)", "bonus": {"dash_count_at": [5]}},
 	"water_veil":  {"el": "water", "branch": "안개", "slot": "passive", "max": 5, "per": 1,
@@ -106,7 +106,7 @@ const BOONS := {
 	"gust_slash": {"el": "wind", "branch": "돌풍", "slot": "attack", "max": 5, "per": 20,
 		"name": "돌풍 베기", "desc": "3타째 적을 띄움 (부유)\n띄운 적에게 피해 +%d%%", "bonus": {"range": 8}},
 	"wind_blade": {"el": "wind", "branch": "돌풍", "slot": "e", "max": 5, "per": 25,
-		"name": "바람 칼날", "desc": "E가 되돌아오는 바람 칼날로 바뀜\n피해 +%d%%"},
+		"name": "바람 칼날", "desc": "E가 되돌아오는 바람 칼날로 바뀜\n피해 +%d%%", "bonus": {"e_return": 1}},
 	"tail_step": {"el": "wind", "branch": "순풍", "slot": "dash", "max": 5, "per": 10,
 		"name": "순풍 걸음", "desc": "대시 횟수 +1\n대시 쿨타임 -%d%%", "bonus": {"dash_count_at": [1, 5], "dash_dist": 6}},
 	"back_wind": {"el": "wind", "branch": "순풍", "slot": "passive", "max": 5, "per": 6,
@@ -121,7 +121,7 @@ const BOONS := {
 	"frost_slash": {"el": "ice", "branch": "서리", "slot": "attack", "max": 5, "per": 1,
 		"name": "서리 베기", "desc": "평타에 냉기 (3번 쌓이면 빙결)\n빙결 시간 +0.%d초"},
 	"frost_spear": {"el": "ice", "branch": "서리", "slot": "e", "max": 5, "per": 25,
-		"name": "서리 창", "desc": "E가 꽂힌 자리에 얼음 장판\n피해 +%d%%"},
+		"name": "서리 창", "desc": "E가 꽂힌 자리에 얼음 장판\n피해 +%d%%", "bonus": {"e_return": 1}},
 	"shatter": {"el": "ice", "branch": "서리", "slot": "passive", "max": 5, "per": 15,
 		"name": "서리 깨기", "desc": "빙결된 적을 쓰러뜨리면 얼음 파편\n(피해 %d)"},
 	"moon_edge": {"el": "ice", "branch": "달빛", "slot": "attack", "max": 5, "per": 20,
@@ -138,7 +138,7 @@ const BOONS := {
 	"deep_mark": {"el": "dark", "branch": "저승표", "slot": "passive", "max": 5, "per": 15,
 		"name": "깊은 저승표", "desc": "저승표 폭발이 주변에 퍼짐\n범위 +%d%%"},
 	"soul_chain": {"el": "dark", "branch": "사슬", "slot": "e", "max": 5, "per": 25,
-		"name": "저승 사슬", "desc": "E가 맞은 적을 끌어오는 사슬로 바뀜\n피해 +%d%%"},
+		"name": "저승 사슬", "desc": "E가 맞은 적을 끌어오는 사슬로 바뀜\n피해 +%d%%", "bonus": {"e_return": 1}},
 	"chain_spin": {"el": "dark", "branch": "사슬", "slot": "q", "max": 5, "per": 20,
 		"name": "사슬 휘두르기", "desc": "Q 회전 베기가 적을 잠깐 묶음\n피해 +%d%%"},
 	"shadow_step": {"el": "dark", "branch": "그림자", "slot": "dash", "max": 5, "per": 15,
@@ -268,6 +268,8 @@ func bonus_text(id: String, level: int) -> String:
 			if level >= lvl:
 				got += 1
 		parts.append("대시 +%d (Lv%s)" % [got, "·".join(b["dash_count_at"].map(func(x): return str(x)))])
+	if b.has("e_return"):
+		parts.append("달 조각 자동 복귀 (레벨마다 1초 빨라짐)")
 	return " · ".join(parts)
 
 # 화면에 글자를 직접 그릴 때 쓰는 픽셀 글꼴
@@ -276,7 +278,7 @@ var small_font: Font
 
 # 게임 기본 속도 (히트스톱이 끝나면 이 값으로 돌아감. 테스트할 때만 바꿈)
 var base_time_scale := 1.0
-const VERSION := "v0.15"
+const VERSION := "v0.16"
 var dev_mode := false        # 개발자 모드 (?dev=1 / --dev / F12)
 
 # 마우스로 조준 중인지 (터치/키보드만 쓰면 false → 이동 방향으로 조준)

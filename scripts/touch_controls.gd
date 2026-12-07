@@ -138,7 +138,7 @@ func _cooldown(action: String) -> float:
 	var p = main.player
 	match action:
 		"skill_1": return clampf(p.q_cd / p.Q_COOLDOWN, 0.0, 1.0)
-		"skill_2": return clampf(p.e_cd / 1.8, 0.0, 1.0)
+		"skill_2": return 1.0 if p.e_ammo <= 0 else 0.0   # 달 조각이 없으면 어둡게
 		"combo": return 1.0 if p.ult == "" else clampf(p.ult_cd / GameData.ULT_COOLDOWN, 0.0, 1.0)
 		"dash": return 0.0 if p.dash_charges > 0 else 1.0
 	return 0.0

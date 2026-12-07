@@ -321,6 +321,7 @@ func room_waves() -> Array:
 
 func _next_room(reward: Dictionary) -> void:
 	in_mago = false
+	player.e_ammo = player.E_MAX   # 새 방은 달 조각을 모두 들고 시작
 	elite_room = reward.get("type", "") == "elite"
 	room += 1
 	wave = 0
@@ -400,6 +401,7 @@ func _room_cleared() -> void:
 		_open_boss_reward()
 		return
 	state = "room_reward"
+	player.recall_shards()   # 남은 달 조각은 모두 돌아옴
 	hud.show_message("방 클리어!", Color("ffe14d"), 1.5)
 	# 영구 성장(꽃피는 가지) + 생명의 샘 강화: 방을 깨면 회복
 	var regen := 4.0 * GameData.tree_level("bloom") + 8.0 * player.lv("spring_heal")
@@ -431,13 +433,12 @@ func take_room_reward() -> void:
 		"elite":
 			# 엘리트 보상: 원소 보상 2번 연달아 (가진 원소가 2개면 그 원소에서)
 			for i in 2:
-				var els: Array = held_elements() if held_elements().size() >= 2 else GameData.ELEMENTS.keys()
-				mago_queue.append({"kind": "element", "el": els[randi() % els.size()]})
+				mago_queue.append({"kind": "element", "el": pick_element()})
 			state = "elite_reward"
 			_mago_next()
 			return
 		"element":
-			current_rewards = _boon_cards(r["el"])
+			current_rewards = _with_drop_menu(_boon_cards(r["el"]))
 			_open_reward("%s의 힘 — 하나를 고르세요" % GameData.ELEMENTS[r["el"]]["god"])
 			return
 		"heal":
@@ -467,14 +468,13 @@ func _open_gates() -> void:
 		cells = [cells[0]]
 	else:
 		var els: Array = GameData.ELEMENTS.keys()
-		if player.ult != "":
-			els = held_elements()   # 궁극기를 얻은 뒤에는 두 원소가 잠김 → 그 원소 문만
 		els.shuffle()
-		# v0.11 원소 문 편향: 원소를 2개 가진 뒤에는 원소 문의 절반을 가진 두 원소에서 뽑음
+		# 원소 문 편향: 원소 문의 절반은 이미 가진 원소에서 뽑음
 		# (원소가 8개라 그냥 두면 원하는 원소가 잘 안 나와서 궁극기 조건을 채우기 어려움)
+		# v0.16: 원소 개수 제한은 없어졌지만, 궁극기를 노리면 원소를 골라 집중하는 게 유리함
 		var held := held_elements()
 		var pick_el := func(i: int) -> String:
-			if player.ult == "" and held.size() >= 2 and randf() < 0.5:
+			if held.size() >= 1 and randf() < 0.5:
 				return held[randi() % held.size()]
 			return els[i % els.size()]
 		rewards.append({"type": "element", "el": pick_el.call(0)})   # 하나는 꼭 원소
@@ -504,8 +504,7 @@ func _open_gates() -> void:
 		spots.append(room_map.cell_center(c))
 	# 마고할미 보상 "갈림길 하나 더": 방 안쪽에 문 하나를 더 세움
 	if extra_gate_stage == stage and room < MAX_ROOMS - 1:
-		var extra_el: Array = held_elements() if held_elements().size() >= 2 else GameData.ELEMENTS.keys()
-		rewards.append({"type": "element", "el": extra_el[randi() % extra_el.size()]})
+		rewards.append({"type": "element", "el": pick_element()})
 		spots.append(room_map.random_free_spot(player.position, 50.0, 110.0))
 	room_map.open_cells = cells.duplicate()
 	for i in spots.size():
@@ -544,21 +543,84 @@ func _boon_card(id: String, add: int) -> Dictionary:
 	var desc: String = b["desc"]
 	if "%d" in desc:
 		desc = desc % (b["per"] * nxt)
-	var bt := GameData.bonus_text(id, nxt)   # v0.11 보조 능력치 (치명타·범위·대시)
-	if bt != "":
-		desc += "\n" + bt
-	var slot_name := {"attack": "평타", "q": "Q 평타 스킬", "e": "E 발사 스킬", "dash": "대시", "passive": "항상"}
-	var title := "%s Lv%d→%d" % [b["name"], cur, nxt]
+	# v0.16 능력치 미리보기: 이 카드를 고르면 치명타·범위·대시가 지금 → 고른 뒤 어떻게 되는지
+	var pv := _stat_preview(id, nxt)
+	if pv != "":
+		desc += "\n" + pv
+	var short_slot := {"attack": "평타", "q": "Q", "e": "E", "dash": "대시", "passive": "항상"}
+	var title := "〔%s〕 %s Lv%d→%d" % [short_slot[b["slot"]], b["name"], cur, nxt]   # v0.16 카드 맨 앞에 칸 이름표
 	return {"type": "boon", "id": id, "add": nxt - cur, "color": el["color"], "title": title,
-		"desc": "[%s · %s · %s]\n%s" % [el["god"], b["branch"], slot_name[b["slot"]], desc]}
+		"desc": "[%s · %s]\n%s" % [el["name"], b["branch"], desc]}   # 칸 이름은 제목 앞 〔〕 에 있음
+
+
+# v0.16 칸(평타·Q·E·대시)의 "핵심 스킬" = 그 칸의 원소를 정하는 스킬
+#   평타: 평타에 원소를 묻히는 스킬 (Player.ATTACK_EL), Q·E·대시: 그 칸 스킬 전부
+func is_core_boon(id: String) -> bool:
+	var slot: String = GameData.BOONS[id]["slot"]
+	if slot == "attack":
+		return Player.ATTACK_EL.has(id)
+	return slot in ["q", "e", "dash"]
+
+
+# 이 칸을 이미 다른 원소의 핵심 스킬이 차지했는가?
+func slot_taken_by_other(slot: String, el: String) -> bool:
+	for id in player.boons.keys():
+		var b: Dictionary = GameData.BOONS[id]
+		if b["slot"] == slot and b["el"] != el and is_core_boon(id):
+			return true
+	return false
+
+
+func _stat_preview(id: String, nxt: int) -> String:
+	var after: Dictionary = player.boons.duplicate()
+	after[id] = nxt
+	var parts := []
+	var c0: float = (Player.BASE_CRIT * 100.0) + GameData.bonus_sum(player.boons, "crit")
+	var c1: float = (Player.BASE_CRIT * 100.0) + GameData.bonus_sum(after, "crit")
+	if c1 != c0:
+		parts.append("치명타 %d%%→%d%%" % [roundi(c0), roundi(c1)])
+	var r0 := GameData.bonus_sum(player.boons, "range")
+	var r1 := GameData.bonus_sum(after, "range")
+	if r1 != r0:
+		if GameData.WEAPONS[GameData.weapon]["combo"][0]["shape"] == "arrow":
+			parts.append("화살 %d발→%d발" % [GameData.arrow_count(r0), GameData.arrow_count(r1)])
+		else:
+			parts.append("평타 범위 +%d%%→+%d%%" % [roundi(r0), roundi(r1)])
+	var d0 := GameData.bonus_sum(player.boons, "dash_dist")
+	var d1 := GameData.bonus_sum(after, "dash_dist")
+	if d1 != d0:
+		parts.append("대시 거리 +%d%%→+%d%%" % [roundi(d0), roundi(d1)])
+	var n0: int = player.dash_max()
+	var n1: int = n0 + GameData.dash_count_bonus(after) - GameData.dash_count_bonus(player.boons)
+	if n1 != n0:
+		parts.append("대시 %d번→%d번" % [n0, n1])
+	var ar0 := GameData.bonus_sum(player.boons, "e_return")
+	var ar1 := GameData.bonus_sum(after, "e_return")
+	if ar1 != ar0:
+		parts.append("달 조각 자동 복귀 %s→%s" % [Player.return_text(ar0), Player.return_text(ar1)])
+	return " · ".join(parts)
 
 
 func _boon_cards(el: String) -> Array:
-	var pool := []
+	# v0.16 같은 칸 겹침 줄이기 (사용자 결정): 칸을 이미 다른 원소가 차지했으면
+	#   그 칸의 핵심 스킬 카드는 안 나오고, 보조 강화 카드는 30% 무게로만 나옴. "항상" 칸은 상관없음
+	var weights := {}
 	for id in GameData.BOONS.keys():
-		if GameData.BOONS[id]["el"] == el and player.lv(id) < GameData.BOONS[id]["max"]:
-			pool.append(id)
-	pool.shuffle()
+		var b: Dictionary = GameData.BOONS[id]
+		if b["el"] != el or player.lv(id) >= b["max"]:
+			continue
+		var w := 1.0
+		if player.lv(id) == 0 and b["slot"] != "passive" and slot_taken_by_other(b["slot"], el):
+			if is_core_boon(id):
+				continue
+			w = 0.3
+		weights[id] = w
+	# 무게를 반영해 섞기: 무게가 클수록 앞에 올 확률이 큼
+	var pool: Array = weights.keys()
+	var order := {}
+	for id in pool:
+		order[id] = pow(randf(), 1.0 / weights[id])
+	pool.sort_custom(func(a, b): return order[a] > order[b])
 	var cards := []
 	# v0.8: 50% 확률로 한 장은 "내가 가진 이 원소의 가장 높은 레벨 스킬" (Lv5 두 개를 스테이지 3~4쯤 채우도록)
 	var best_id := ""
@@ -600,6 +662,15 @@ func _open_reward(title: String) -> void:
 	hud.show_rewards(title, current_rewards)
 
 
+# 원소 하나 고르기: 절반은 이미 가진 원소에서 (가진 게 없으면 아무 원소)
+func pick_element() -> String:
+	var held := held_elements()
+	if held.size() > 0 and randf() < 0.5:
+		return held[randi() % held.size()]
+	var all: Array = GameData.ELEMENTS.keys()
+	return all[randi() % all.size()]
+
+
 # 지금 가진 원소들 (스킬이 하나라도 있는 원소)
 func held_elements() -> Array:
 	var els := []
@@ -612,13 +683,18 @@ func held_elements() -> Array:
 
 func choose_reward(index: int) -> void:
 	var r: Dictionary = current_rewards[index]
-	# v0.8: 원소는 한 판에 2개까지. 3번째 원소 스킬을 고르면 먼저 버릴 원소를 고르는 경고 창
-	if r["type"] == "boon":
-		var new_el: String = GameData.BOONS[r["id"]]["el"]
-		var held := held_elements()
-		if not new_el in held and held.size() >= 2:
-			_open_drop_warning(r)
-			return
+	# v0.16: 원소 개수 제한 없음. 대신 원소를 2개 이상 가졌으면 보상 화면에 "원소 버리기" 카드가 있어서
+	#   원하면 스스로 원소를 버릴 수 있음 (사용자: 버리기도 사용자 자유). 버리면 그 원소 스킬은 모두 사라짐
+	if r["type"] == "drop_menu":
+		_open_drop_warning({}, r["back"])
+		return
+	if r["type"] == "drop" and r["pending"].is_empty():
+		_drop_element(r["el"])
+		current_rewards = r["back"].filter(func(c): return c["type"] != "drop_menu")
+		if held_elements().size() >= 2:
+			current_rewards.append(_drop_menu_card(current_rewards))
+		hud.show_rewards(drop_back_title, current_rewards)
+		return
 	if r["type"] == "drop":
 		_drop_element(r["el"])
 		r = r["pending"]
@@ -691,7 +767,7 @@ func _apply_reward(r: Dictionary) -> void:
 			player.power += 0.08
 
 
-# ===== 원소 버리기 경고 (원소는 2개까지) =====
+# ===== 원소 버리기 경고 (v0.16 부터는 안 씀: 원소 개수 제한이 없어짐. 나중을 위해 남겨 둠) =====
 var drop_back_title := ""
 
 
@@ -702,10 +778,22 @@ func check_ult_evolve() -> void:
 		hud.show_message("궁극기 진화! 일월합벽", GameData.ULTIMATES["eclipse"]["color"], 3.5)
 
 
-func _open_drop_warning(pending: Dictionary) -> void:
-	var back := current_rewards
+func _with_drop_menu(cards: Array) -> Array:
+	if held_elements().size() >= 2:
+		cards.append(_drop_menu_card(cards))
+	return cards
+
+
+# 보상 화면 끝에 붙는 "원소 버리기" 카드 (누르면 버릴 원소 목록)
+func _drop_menu_card(back: Array) -> Dictionary:
+	return {"type": "drop_menu", "back": back, "color": Color("807080"),
+		"title": "원소 버리기…", "desc": "가진 원소 하나를 버려\n원하는 원소에 집중하기\n(그 원소 스킬은 모두 사라짐)"}
+
+
+func _open_drop_warning(pending: Dictionary, back_cards: Array = []) -> void:
+	var back := current_rewards if back_cards.is_empty() else back_cards
 	drop_back_title = hud.reward_title.text
-	var new_el: String = GameData.BOONS[pending["id"]]["el"]
+	var new_el: String = GameData.BOONS[pending["id"]]["el"] if pending.has("id") else ""
 	var cards := []
 	for el in held_elements():
 		var e: Dictionary = GameData.ELEMENTS[el]
@@ -718,14 +806,18 @@ func _open_drop_warning(pending: Dictionary) -> void:
 			cards.append({"type": "drop_cancel", "back": back, "color": Color(0.45, 0.45, 0.5),
 				"title": "%s 버릴 수 없음" % e["god"], "desc": "궁극기에 쓰는 원소라\n버릴 수 없어요\n(누르면 돌아가기)"})
 		else:
-			cards.append({"type": "drop", "el": el, "pending": pending, "color": e["color"],
+			cards.append({"type": "drop", "el": el, "pending": pending, "back": back, "color": e["color"],
 				"title": "⚠ %s 버리기" % e["god"], "desc": "잃는 스킬:\n" + "\n".join(lost)})
-	cards.append({"type": "skip", "color": Color("e8b83a"),
-		"title": "이번 보상 포기", "desc": "원소를 지키고\n대신 엽전 15닢"})
+	if new_el != "":
+		cards.append({"type": "skip", "color": Color("e8b83a"),
+			"title": "이번 보상 포기", "desc": "원소를 지키고\n대신 엽전 15닢"})
 	cards.append({"type": "drop_cancel", "back": back, "color": Color("909090"),
 		"title": "취소", "desc": "다른 카드 고르기"})
 	current_rewards = cards
-	hud.show_rewards("원소는 2개까지! %s의 힘을 받으려면 하나를 버려야 해요" % GameData.ELEMENTS[new_el]["god"], cards)
+	if new_el == "":
+		hud.show_rewards("어느 원소를 버릴까요? (궁극기를 노린다면 집중!)", cards)
+	else:
+		hud.show_rewards("%s의 힘을 받으려면 하나를 버려야 해요" % GameData.ELEMENTS[new_el]["god"], cards)
 
 
 func _drop_element(el: String) -> void:
@@ -741,13 +833,10 @@ func _drop_element(el: String) -> void:
 func _open_shop() -> void:
 	if state != "shop":
 		return
-	var els: Array = GameData.ELEMENTS.keys()
-	if held_elements().size() >= 2:
-		els = held_elements()   # 원소 2개를 다 채웠으면 가진 원소 스킬만 팜
-	els.shuffle()
+	var shop_el := pick_element()   # 절반은 가진 원소
 	var boon_pool := []
 	for id in GameData.BOONS.keys():
-		if GameData.BOONS[id]["el"] == els[0] and player.lv(id) < 5:
+		if GameData.BOONS[id]["el"] == shop_el and player.lv(id) < 5:
 			boon_pool.append(id)
 	var items := [{"type": "shop_item", "price": 20, "item": {"type": "heal"}, "color": Color("60e080"),
 		"title": "회복 약주 · 엽전 20", "desc": "체력 40 회복"}]
@@ -821,8 +910,7 @@ func _next_stage() -> void:
 	room = 0
 	shop_seen = false
 	check_ult_evolve()
-	var els: Array = held_elements() if held_elements().size() >= 2 else GameData.ELEMENTS.keys()
-	_next_room({"type": "element", "el": els[randi() % els.size()]})
+	_next_room({"type": "element", "el": pick_element()})
 	hud.show_message("%d장 — %s" % [stage, STAGE_NAMES.get(stage, "")], Color("f2e060"), 3.5)
 	shake(3.0)
 
@@ -1045,8 +1133,7 @@ func _apply_mago(r: Dictionary) -> void:
 	match r["reward"]:
 		"element2":
 			for i in 2:
-				var els: Array = held_elements() if held_elements().size() >= 2 else GameData.ELEMENTS.keys()
-				mago_queue.append({"kind": "element", "el": els[randi() % els.size()]})
+				mago_queue.append({"kind": "element", "el": pick_element()})
 		"bless2":
 			mago_queue.append({"kind": "bless"})
 			mago_queue.append({"kind": "bless"})
@@ -1086,7 +1173,7 @@ func _mago_next() -> void:
 		return
 	var q: Dictionary = mago_queue.pop_front()
 	if q["kind"] == "element":
-		current_rewards = _boon_cards(q["el"])
+		current_rewards = _with_drop_menu(_boon_cards(q["el"]))
 		_open_reward("%s의 힘 — 하나를 고르세요 (마고할미)" % GameData.ELEMENTS[q["el"]]["god"])
 	else:
 		current_rewards = [
